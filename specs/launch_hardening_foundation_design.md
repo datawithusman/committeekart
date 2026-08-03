@@ -150,4 +150,4 @@ place because its existing RPC signatures are backward compatible.
 - [x] Split organizer and member presentation behavior.
 - [x] Update launch, database, architecture, deployment, progress, and test docs.
 - [x] Run all local quality gates and document staging-only verification gaps.
-- [ ] Push a reviewed branch and open a draft pull request.
+- [x] Push a reviewed branch and open a draft pull request.
