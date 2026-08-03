@@ -11,19 +11,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatCurrency } from "@/lib/utils";
-
-/**
- * Convert a value to a CSV-safe string.
- * Wraps in quotes if it contains commas, quotes, or newlines.
- */
-function csvEscape(value: string | number | null | undefined): string {
-  if (value === null || value === undefined) return "";
-  const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
+import { createCsvFilename, csvEscape } from "@/lib/csv";
 
 export async function GET(
   request: Request,
@@ -50,6 +38,10 @@ export async function GET(
 
   if (!committee) {
     return new NextResponse("Not found", { status: 404 });
+  }
+
+  if (committee.organizer_id !== user.id) {
+    return new NextResponse("Forbidden", { status: 403 });
   }
 
   // Fetch all members.
@@ -152,10 +144,11 @@ export async function GET(
   }
 
   // Generate the final CSV.
-  const csvContent = rows.join("\n");
+  // UTF-8 BOM keeps Urdu/Roman Urdu names readable in desktop Excel.
+  const csvContent = `\uFEFF${rows.join("\r\n")}`;
 
   // Return as downloadable CSV file.
-  const fileName = `${committee.name.replace(/\s+/g, "_").toLowerCase()}_report.csv`;
+  const fileName = createCsvFilename(committee.name);
 
   return new NextResponse(csvContent, {
     headers: {

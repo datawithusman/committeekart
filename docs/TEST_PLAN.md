@@ -43,18 +43,17 @@ answer four questions before any release:
 
 ### Current Status
 
-The project is in Phase 1 (Foundation) and Phase 2 (Core Features).
-Testing is currently **manual**. Automated test suites (unit, integration,
-E2E) are planned for Phase 3 as described in
-[Section 12](#12-future-testing-improvements).
+The private-beta foundation now has automated domain and database regression
+coverage. It is not public-launch ready because browser E2E, broader attacker/RLS,
+accessibility, cross-browser, performance, and staging evidence remain open.
 
-| Aspect | Current | Target (Phase 3) |
-|--------|---------|-------------------|
-| Unit tests | Not yet | Vitest, 80%+ coverage |
-| Integration tests | Not yet | Vitest + Supabase local |
-| E2E tests | Not yet | Playwright |
-| Manual testing | Active | Ongoing |
-| CI/CD pipeline | Not yet | GitHub Actions |
+| Aspect | Current evidence | Next gate |
+|--------|------------------|-----------|
+| Unit/regression | 71 Vitest tests across 6 files | Action/component coverage and coverage threshold |
+| Database integration | Transactional PostgreSQL test for migration 0013 | Run against staging and expand role matrix |
+| E2E | Not implemented | Playwright critical organizer/member journeys |
+| Manual | Historical MVP run recorded | Repeat on staging with commit/date/tester evidence |
+| CI/CD | GitHub Actions lint/type/test/build | Add reproducible database and E2E jobs |
 
 ---
 
@@ -185,7 +184,7 @@ Use the following test accounts and scenarios:
 | **Expected Result** | User is redirected back to /signup with an error message: "Yeh email pehle se registered hai. Login karein." |
 | **Status** | Pass |
 
-### TC-AUTH-003: Signup with short password (under 6 characters)
+### TC-AUTH-003: Signup with short password (under 8 characters)
 
 | Field | Value |
 |-------|-------|
@@ -343,7 +342,7 @@ Use the following test accounts and scenarios:
 | **Expected Result** | Error: "Kam az kam 2 members chahiye (aap + 1 aur)." |
 | **Status** | Pass |
 
-### TC-CC-006: Validation - duration must be between 1 and 60
+### TC-CC-006: Validation - duration must be between 2 and 50
 
 | Field | Value |
 |-------|-------|
@@ -855,26 +854,24 @@ accounts (Organizer A and Organizer B).
 
 ## 11. Known Issues and Limitations
 
-### 11.1 No Automated Test Suite
+### 11.1 Automated coverage is incomplete
 
-The project currently has no unit, integration, or E2E test suites.
-All testing is manual. This means regressions can be introduced without
-detection until a user encounters them.
+Vitest covers draw schedules, redirect validation, auth validation, safe dates,
+Pakistan phone normalization, and CSV safety. A local PostgreSQL integration test
+covers atomic creation, add/remove invariants, activity locking, safe member DTOs,
+and outsider rejection. Server Action/component coverage and browser E2E remain.
 
-### 11.2 No Database Transactions
+### 11.2 Transactional boundary requires migration 0013
 
-Committee creation is not wrapped in a database transaction (a Supabase
-client limitation). If a step fails mid-creation, cascade cleanup
-deletes the committee, but there is a small window where partial data
-exists. A future improvement would use a Supabase Edge Function or RPC
-to perform the entire creation atomically.
+Committee creation is atomic through `create_committee_atomic`. Environments that
+have not applied migration `0013` cannot run the matching web release. Migration
+state must therefore be verified before deployment.
 
-### 11.3 Member Claim Flow Not Implemented
+### 11.3 Member claim needs browser and abuse testing
 
-Members can be added by name and phone, but there is no flow for a
-member to "claim" their profile by linking their phone to a user account.
-This is planned for Phase 2 but not yet built. Test case TC-RLS-008
-depends on this.
+Invite lookup and member claiming are implemented. Remaining work includes expiry
+and rotation policy, replay/duplicate/abuse cases, and complete Playwright coverage
+from public invite page through signup/login and claimed member view.
 
 ### 11.4 No Email Confirmation Testing
 
@@ -896,10 +893,9 @@ across many runs.
 
 ### 11.7 Time Zone Sensitivity
 
-The "current month" calculation on the committee detail page uses the
-server's local time. If the server time zone differs from the user's
-time zone, the current month index may be off by one near month
-boundaries.
+Contribution due-date generation is calendar-safe, including leap years. Current
+month selection and all PKT boundary behavior still need explicit staging/browser
+tests near midnight and month changes.
 
 ### 11.8 No Cross-Browser Testing
 
@@ -914,11 +910,12 @@ testing (Chrome, Firefox, Safari, Edge) is not yet performed.
 
 **Tool:** Vitest
 
-**Priority targets:**
-- `src/lib/draw-schedule.ts` - Test all three draw types, edge cases
-  (0 members, mismatched counts), and the shuffle fairness
-- `src/lib/utils.ts` - Test formatCurrency, formatDate, getInitials,
-  addMonths with various inputs
+**Implemented targets:** draw schedules, redirect sanitization, signup/login
+validation, month-end date clamping, Pakistan phone normalization, and CSV
+injection/filename safety.
+
+**Next targets:** action adapters, UI components, profile validation helpers, PKR
+formatting/time-zone behavior, and explicit coverage reporting.
 
 **Example test file structure:**
 ```
@@ -930,8 +927,11 @@ src/lib/__tests__/utils.test.ts
 
 **Tool:** Vitest + Supabase CLI (local Docker instance)
 
-**Approach:** Spin up a local Supabase instance via Docker, run migrations,
-and test Server Actions against real database tables with RLS enabled.
+**Implemented:** Docker/local Supabase clean-schema migration through `0013` plus
+`supabase/tests/0013_launch_hardening_foundation.test.sql`.
+
+**Next:** automate the database job in CI and expand coverage for direct table RLS,
+invite expiry/replay, contribution mutations, deletion, and CSV authorization.
 
 ### 12.3 E2E Tests with Playwright
 
@@ -952,8 +952,9 @@ and test Server Actions against real database tables with RLS enabled.
 2. Lint (`npm run lint`)
 3. Type check (`npx tsc --noEmit`)
 4. Build (`npm run build`)
-5. Run unit tests (when implemented)
-6. Run E2E tests (when implemented, against a preview deployment)
+5. Run unit tests
+6. Run database integration tests (next)
+7. Run E2E tests against an isolated preview/staging environment (next)
 
 ### 12.5 Visual Regression Testing
 

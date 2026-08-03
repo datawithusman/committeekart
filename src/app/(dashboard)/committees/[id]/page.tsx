@@ -20,6 +20,32 @@ import InviteMembers from "@/components/committees/InviteMembers";
 import ManageMembers from "@/components/committees/ManageMembers";
 import DashboardNav from "@/components/shared/DashboardNav";
 
+interface CommitteeMemberView {
+  id: string;
+  name: string;
+  phone: string | null;
+  invite_token: string | null;
+  user_id: string | null;
+  draw_month_index: number | null;
+  is_organizer: boolean;
+}
+
+type OrganizerMemberRow = Omit<CommitteeMemberView, "is_organizer">;
+
+interface SafeRosterRow {
+  id: string;
+  name: string;
+  draw_month_index: number | null;
+  is_organizer: boolean;
+}
+
+interface CommitteeProgress {
+  total_contributions: number;
+  paid_contributions: number;
+  total_collected: number;
+  completed_draws: number;
+}
+
 export default async function CommitteeDetailPage({
   params,
 }: {
@@ -30,8 +56,18 @@ export default async function CommitteeDetailPage({
 
   // Get the request origin for building invite URLs.
   const headersList = await headers();
-  const requestOrigin = headersList.get("origin") || headersList.get("host")
-    ? `${headersList.get("x-forwarded-proto") || "https"}://${headersList.get("host")}`
+  const hostHeader = (
+    headersList.get("x-forwarded-host") || headersList.get("host") || ""
+  ).split(",")[0].trim();
+  const forwardedProtocol = (
+    headersList.get("x-forwarded-proto") || "https"
+  ).split(",")[0].trim();
+  const protocol = forwardedProtocol === "http" ? "http" : "https";
+  const hostIsValid = /^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+)(?::\d{1,5})?$/i.test(
+    hostHeader
+  );
+  const requestOrigin = hostIsValid
+    ? `${protocol}://${hostHeader}`
     : "https://committeekart.vercel.app";
 
   // Get the current user for the nav bar.
@@ -50,12 +86,34 @@ export default async function CommitteeDetailPage({
     notFound();
   }
 
-  // Fetch all members.
-  const { data: members } = await supabase
-    .from("members")
-    .select("*")
-    .eq("committee_id", id)
-    .order("created_at", { ascending: true });
+  const isOrganizer = user?.id === committee.organizer_id;
+
+  // Organizers need contact/invite fields. Members receive an explicit safe DTO
+  // containing names and draw order only.
+  const membersResult = isOrganizer
+    ? await supabase
+        .from("members")
+        .select("*")
+        .eq("committee_id", id)
+        .order("created_at", { ascending: true })
+    : await supabase.rpc("get_committee_member_roster", {
+        p_committee_id: id,
+      });
+
+  const members: CommitteeMemberView[] = isOrganizer
+    ? ((membersResult.data || []) as unknown as OrganizerMemberRow[]).map((member) => ({
+        ...member,
+        is_organizer: member.user_id === committee.organizer_id,
+      }))
+    : ((membersResult.data || []) as unknown as SafeRosterRow[]).map((member) => ({
+        id: member.id,
+        name: member.name,
+        phone: null,
+        invite_token: null,
+        user_id: null,
+        draw_month_index: member.draw_month_index,
+        is_organizer: member.is_organizer,
+      }));
 
   // Fetch all contributions.
   const { data: contributions } = await supabase
@@ -72,10 +130,14 @@ export default async function CommitteeDetailPage({
     .eq("committee_id", id)
     .order("month_index", { ascending: true });
 
+  const { data: progressData } = await supabase
+    .rpc("get_committee_progress", { p_committee_id: id })
+    .maybeSingle();
+
+  const progress = progressData as unknown as CommitteeProgress | null;
+
   // Calculate stats.
-  const totalCollected = (contributions || [])
-    .filter((c) => c.status === "paid")
-    .reduce((sum, c) => sum + Number(c.amount), 0);
+  const totalCollected = Number(progress?.total_collected || 0);
 
   // Determine the current month index based on start date.
   // Month 0 = first month, month 1 = second month, etc.
@@ -108,37 +170,41 @@ export default async function CommitteeDetailPage({
       />
 
       <main className="mx-auto max-w-4xl px-6 py-8">
-        {/* Committee Settings (edit/delete) */}
-        <CommitteeSettings
-          committeeId={id}
-          initialName={committee.name}
-          initialDescription={committee.description}
-          initialStatus={committee.status}
-        />
+        {isOrganizer && (
+          <>
+            {/* Committee Settings (edit/delete) */}
+            <CommitteeSettings
+              committeeId={id}
+              initialName={committee.name}
+              initialDescription={committee.description}
+              initialStatus={committee.status}
+            />
 
-        {/* Invite Members panel */}
-        <InviteMembers
-          members={(members || []).map((m) => ({
-            id: m.id,
-            name: m.name,
-            phone: m.phone,
-            inviteToken: m.invite_token,
-            userId: m.user_id,
-          }))}
-          origin={requestOrigin}
-        />
+            {/* Invite Members panel */}
+            <InviteMembers
+              members={members.map((m) => ({
+                id: m.id,
+                name: m.name,
+                phone: m.phone,
+                inviteToken: m.invite_token,
+                userId: m.user_id,
+              }))}
+              origin={requestOrigin}
+            />
 
-        {/* Manage Members panel (add/remove) */}
-        <ManageMembers
-          committeeId={id}
-          organizerId={committee.organizer_id}
-          members={(members || []).map((m) => ({
-            id: m.id,
-            name: m.name,
-            phone: m.phone,
-            userId: m.user_id,
-          }))}
-        />
+            {/* Manage Members panel (add/remove) */}
+            <ManageMembers
+              committeeId={id}
+              organizerId={committee.organizer_id}
+              members={members.map((m) => ({
+                id: m.id,
+                name: m.name,
+                phone: m.phone,
+                userId: m.user_id,
+              }))}
+            />
+          </>
+        )}
         {/* Committee header card */}
         <div className="mb-6 rounded-2xl border border-border bg-card p-6">
           <div className="flex items-start justify-between">
@@ -154,12 +220,14 @@ export default async function CommitteeDetailPage({
               <span className="rounded-full bg-success-light px-3 py-1 text-xs font-medium capitalize text-success">
                 {committee.status}
               </span>
-              <a
-                href={`/committees/${id}/export`}
-                className="rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-primary-light"
-              >
-                Download Report
-              </a>
+              {isOrganizer && (
+                <a
+                  href={`/committees/${id}/export`}
+                  className="rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-primary-light"
+                >
+                  Download Report
+                </a>
+              )}
             </div>
           </div>
 
@@ -199,7 +267,7 @@ export default async function CommitteeDetailPage({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold text-foreground">
-                Is Mahine ki Payments
+                {isOrganizer ? "Is Mahine ki Payments" : "Meri Is Mahine ki Payment"}
               </h3>
               <p className="text-sm text-muted">
                 Total Collected: {formatCurrency(totalCollected)}
@@ -223,7 +291,7 @@ export default async function CommitteeDetailPage({
               </p>
             ) : (
               currentMonthContributions.map((contribution) => {
-                const member = (members || []).find(
+                const member = members.find(
                   (m) => m.id === contribution.member_id
                 );
                 if (!member) return null;
@@ -238,6 +306,7 @@ export default async function CommitteeDetailPage({
                     amount={Number(contribution.amount)}
                     status={contribution.status}
                     committeeName={committee.name}
+                    canManage={isOrganizer}
                   />
                 );
               })
@@ -261,7 +330,7 @@ export default async function CommitteeDetailPage({
               </p>
             ) : (
               (draws || []).map((draw) => {
-                const member = (members || []).find(
+                const member = members.find(
                   (m) => m.id === draw.member_id
                 );
                 const drawDate = new Date(committee.start_date);
@@ -301,7 +370,7 @@ export default async function CommitteeDetailPage({
             Saare Members ({committee.member_count})
           </h3>
           <div className="space-y-2">
-            {(members || []).map((member) => (
+            {members.map((member) => (
               <div
                 key={member.id}
                 className="flex items-center justify-between rounded-lg border border-border px-4 py-3"
@@ -313,7 +382,7 @@ export default async function CommitteeDetailPage({
                   <div>
                     <p className="font-medium text-foreground">
                       {member.name}
-                      {member.user_id === committee.organizer_id && (
+                      {member.is_organizer && (
                         <span className="ml-2 rounded bg-primary-light px-2 py-0.5 text-xs text-primary">
                           Organizer
                         </span>

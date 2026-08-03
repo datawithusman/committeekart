@@ -247,36 +247,45 @@ to your production Supabase project.
 |------|-------------|
 | `supabase/migrations/0001_initial_schema.sql` | Initial schema: tables, enums, RLS policies, trigger |
 | `supabase/migrations/0002_fix_rls_recursion.sql` | Fixes infinite recursion in RLS policies |
+| `supabase/migrations/0003_member_invite_tokens.sql` | Invite tokens and indexes |
+| `supabase/migrations/0004_member_committee_view.sql` | Historical member-view policy |
+| `supabase/migrations/0005_fix_recursion_final.sql` | Final recursion-safe membership/RLS approach |
+| `supabase/migrations/0006_public_invite_lookup.sql` | Minimal public invite lookup RPCs |
+| `supabase/migrations/0007_claim_membership_function.sql` | Invite claim RPC |
+| `supabase/migrations/0008_get_joined_committees.sql` | Joined-committee read RPC |
+| `supabase/migrations/0009_member_management_functions.sql` | Initial roster management RPCs |
+| `supabase/migrations/0010_fix_member_management.sql` | SQL ambiguity repair |
+| `supabase/migrations/0011_sync_duration_on_member_change.sql` | Duration/member synchronization |
+| `supabase/migrations/0012_repair_existing_data.sql` | Existing-data invariant repair |
+| `supabase/migrations/0013_launch_hardening_foundation.sql` | Atomic creation, safe roster changes/DTOs, explicit grants |
 
-### 4.2 Running a Migration on Production
+A fresh environment requires all 13 files in order. The migration history table,
+not a document checklist, is the final record of what an environment has applied.
 
-#### Step 1: Back Up First
+### 4.2 Safe migration promotion
 
-Before any migration, create a backup (see
-[Section 8](#8-backup-and-recovery-strategy)).
+1. Confirm the exact Git commit and migration files being released.
+2. Create and record a restorable production backup (see Section 8).
+3. Start a fresh local database and apply every migration in order.
+4. Run `supabase/tests/0013_launch_hardening_foundation.test.sql` locally.
+5. Link the CLI to the isolated **staging** project and review `supabase db push --dry-run`.
+6. Apply to staging, then run organizer/member/outsider and migration smoke tests.
+7. Obtain release approval and schedule the production window.
+8. Apply the database migration to production **before** deploying dependent web code.
+9. Deploy the approved web commit and execute the post-deploy smoke runbook.
+10. Monitor errors/data invariants and record the result in the pull request/release.
 
-#### Step 2: Open Supabase SQL Editor
+Never point local integration tests or seed commands at production. Never copy a
+service-role key, access token, invite token, database dump, or customer phone
+number into a command log or Git file.
 
-1. Go to your production Supabase project
-2. Click **SQL Editor** in the left sidebar
-3. Click **"New query"**
+#### Migration 0013 rollout note
 
-#### Step 3: Run the Migration
-
-1. Open the migration file from your local repo
-2. Copy the entire contents
-3. Paste into the Supabase SQL Editor
-4. Click **"Run"**
-
-[SCREENSHOT: Supabase SQL Editor with migration SQL pasted and ready to run]
-
-#### Step 4: Verify
-
-After running:
-1. Check for "Success" message
-2. Go to **Table Editor** and verify the tables exist
-3. Go to **Authentication > Policies** and verify RLS policies are active
-4. Test the app to ensure nothing broke
+Migration `0013` preserves the existing add/remove RPC signatures, so it can be
+applied before the matching web deployment. If the web deployment is rolled back,
+the migration may remain. Database rollback should normally use a verified backup
+or a separately reviewed forward-fix migration; do not improvise destructive SQL
+against live data.
 
 ### 4.3 Migration Best Practices
 
@@ -291,23 +300,24 @@ After running:
 5. **Have a rollback plan.** For every migration, know how to undo it
    (drop table, drop column, restore policy).
 
-### 4.4 Using the Supabase CLI (Alternative)
+### 4.4 Using the Supabase CLI (preferred)
 
 For a more controlled migration process, use the Supabase CLI:
 
 ```bash
-# Install the CLI
-npm install -g supabase
+# Use the repository-compatible CLI without a global install
+npx supabase start
+npx supabase db reset
 
-# Link to your production project
-supabase link --project-ref your-project-ref
-
-# Push migrations
-supabase db push
+# Link to staging first and review before applying
+npx supabase link --project-ref YOUR_STAGING_PROJECT_REF
+npx supabase db push --dry-run
+npx supabase db push
 ```
 
 This applies all unapplied migrations in order. The CLI tracks which
-migrations have been run.
+migrations have been run. Re-link explicitly and repeat the reviewed dry run only
+during an approved production release.
 
 ---
 

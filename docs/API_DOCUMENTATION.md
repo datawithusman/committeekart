@@ -42,6 +42,38 @@ This document covers:
 
 ---
 
+## Current API baseline (migration 0013)
+
+This section supersedes older MVP examples in this document where they conflict.
+
+- `createCommittee(formData)` authenticates and validates on the server, creates a
+  draw-order permutation, and calls `create_committee_atomic`. PostgreSQL creates
+  the committee graph in one transaction.
+- `markContributionPaid` and `markContributionPending` validate UUIDs and payment
+  method, verify organizer ownership, and scope the update by both contribution
+  and committee ID.
+- `deleteCommittee` requires the exact confirmation phrase `DELETE` on the server
+  as well as organizer ownership.
+- The CSV Route Handler independently verifies organizer ownership and protects
+  cells from spreadsheet formulas.
+- Member roster/progress reads use explicit-field RPCs; member contribution reads
+  remain RLS-filtered to the signed-in member.
+
+| PostgreSQL function | Input summary | Output/purpose |
+|---|---|---|
+| `create_committee_atomic` | committee fields, external-member JSON, draw permutation | One `committee_id`/`error_msg` result; all writes commit or roll back together |
+| `add_committee_member` | committee UUID, name, phone | Adds only to a pristine organizer-owned committee and restores all invariants |
+| `remove_committee_member` | committee UUID, member UUID | Removes/compacts only a pristine organizer-owned committee |
+| `get_committee_member_roster` | committee UUID | Safe roster: ID, name, draw index, organizer flag |
+| `get_committee_progress` | committee UUID | Total/paid/collected/completed-draw aggregates |
+| `claim_member_profile` | invite token | Links the authenticated user after duplicate/eligibility checks |
+
+`anon` has no table privileges. The public invite page may execute only the two
+minimal invite lookup RPCs. Authenticated operations still pass through RLS or an
+explicitly restricted SECURITY DEFINER function.
+
+---
+
 ## 1. Architecture Overview
 
 ```
@@ -340,6 +372,9 @@ Error handling: no error checking. Logout proceeds regardless.
 
 ### 4.4 createCommittee
 
+> Current implementation uses the atomic RPC described in "Current API baseline";
+> the multi-insert sequence below documents the original MVP only.
+
 File: `src/app/(dashboard)/committees/actions.ts`
 
 Creates a new committee with members, draw schedule, and all
@@ -616,6 +651,9 @@ Note: calculated in JS after fetching all contributions. This could
 be optimized with a database aggregate query in the future.
 
 ### 5.3 Committee Creation
+
+> Historical reference: migration `0013` replaced these individual writes and
+> cascade cleanup with one call to `create_committee_atomic`.
 
 #### Insert committee
 ```typescript
@@ -904,8 +942,8 @@ Write flows:
 - signup: auth.signUp -> trigger creates profile
 - login: auth.signInWithPassword -> sets cookies
 - logout: auth.signOut -> clears cookies
-- createCommittee: insert committee -> insert members -> insert draws ->
-  update members -> insert contributions
+- createCommittee: validate -> generate position permutation ->
+  `create_committee_atomic` transaction
 - markContributionPaid / Pending: update single contribution row
 
 ### 6.3 Revalidation Pattern
@@ -961,7 +999,7 @@ File: `src/app/(auth)/actions.ts`
 const ERROR_MESSAGES = {
   invalid_credentials: "Email ya password ghalat hai.",
   email_taken: "Yeh email pehle se registered hai. Login karein.",
-  weak_password: "Password kam az kam 6 characters ka hona chahiye.",
+  weak_password: "Password kam az kam 8 characters ka hona chahiye.",
   default: "Kuch masla ho gaya. Dobara koshish karein.",
 };
 ```

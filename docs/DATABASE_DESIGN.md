@@ -769,12 +769,13 @@ The draw.amount field denormalizes monthly_amount * member_count. This
 avoids a join when displaying the draw schedule. If the monthly amount
 changes (not currently supported), draws would need recalculation.
 
-### 10.6 Why no transaction in createCommittee?
+### 10.6 Why use an RPC transaction for createCommittee?
 
-The Supabase JS client does not support multi statement transactions.
-Instead, the action uses cascade delete for cleanup: if any step fails,
-the committee row is deleted, which removes all partial child rows.
-This is a pragmatic workaround.
+Migration `0013_launch_hardening_foundation.sql` replaces the original
+multi-request/cascade-cleanup flow with `create_committee_atomic`. A PostgreSQL
+function executes committee, member, draw, and contribution creation in one
+transaction. Any validation or write failure aborts the function and leaves no
+partial committee visible.
 
 ### 10.7 Why RLS on every table?
 
@@ -788,3 +789,44 @@ transparency app.
 The handle_new_user trigger ensures a profile row is always created,
 regardless of how the signup happens (web app, mobile client, API).
 It is a single source of truth and cannot be bypassed by the client.
+
+---
+
+## 11. Launch-hardening database boundary (migration 0013)
+
+### Invariants
+
+Every successful create/add/remove operation guarantees:
+
+1. `member_count = duration_months = count(members) = count(draws)`.
+2. Draw indexes are contiguous from zero and each member receives one draw.
+3. Every draw amount is `monthly_amount * member_count`.
+4. Contribution count is `member_count * duration_months`.
+5. Every member has one contribution per month.
+6. Month-end due dates clamp to a real date (for example, 31 January + one month
+   becomes 28 February, or 29 February in a leap year).
+
+Roster RPCs acquire a row lock on the committee. Contribution/draw triggers set
+`committees.roster_locked_at` on the first financial or completed-draw activity.
+The marker is intentionally irreversible, so changing a paid row back to pending
+does not unlock destructive roster rewrites. Historical financial rows are never
+silently rewritten.
+
+### RPCs
+
+| Function | Caller | Purpose |
+|---|---|---|
+| `create_committee_atomic` | authenticated | Validate and create the complete committee graph atomically |
+| `add_committee_member` | organizer | Append one member while rebuilding all required rows safely |
+| `remove_committee_member` | organizer | Remove one member and compact a pristine schedule |
+| `get_committee_member_roster` | organizer/member | Return privacy-safe roster fields |
+| `get_committee_progress` | organizer/member | Return aggregate payment/draw progress |
+| `claim_member_profile` | authenticated invitee | Link exactly one eligible member row to the current user |
+
+### Grants and RLS
+
+Migration `0013` revokes table access from `anon`, grants only the required table
+operations to `authenticated`, and keeps RLS enabled. SECURITY DEFINER functions
+have public execution revoked and are granted to the smallest intended role.
+Only the two minimal invite-lookup RPCs remain callable by `anon` for the public
+invite landing page.

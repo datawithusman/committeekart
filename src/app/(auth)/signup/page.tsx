@@ -9,7 +9,7 @@ import { signup } from "../actions";
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; redirect?: string }>;
 }) {
   const params = await searchParams;
 
@@ -35,12 +35,15 @@ export default async function SignupPage({
           {/* Error message */}
           {params.error && (
             <div className="mb-4 rounded-lg bg-danger-light px-4 py-3 text-sm text-danger">
-              {decodeURIComponent(params.error)}
+              {params.error}
             </div>
           )}
 
           {/* Signup form */}
           <form action={signup} className="space-y-4">
+            {params.redirect && (
+              <input type="hidden" name="redirect" value={params.redirect} />
+            )}
             <div>
               <label
                 htmlFor="fullName"
@@ -87,8 +90,11 @@ export default async function SignupPage({
                 name="password"
                 type="password"
                 required
-                minLength={6}
-                placeholder="Kam az kam 6 characters"
+                minLength={8}
+                maxLength={128}
+                pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}"
+                title="Kam az kam 8 characters, ek letter aur ek number"
+                placeholder="8+ characters, letter aur number"
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
