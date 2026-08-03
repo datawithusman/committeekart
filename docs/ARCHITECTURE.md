@@ -44,15 +44,17 @@ confusion about whose turn it is.
 contributions, draw schedules, and member transparency. No more
 arguments.
 
-### Current launch-hardening baseline (migration 0013)
+### Current launch-hardening baseline (migrations 0013-0014)
 
 The authoritative write boundary for committee creation is now PostgreSQL RPC
 `create_committee_atomic`, not a sequence of client-side inserts. Roster changes
 also run in row-locked RPCs and are rejected once financial/draw activity begins.
 Organizer pages may read full management records; member pages use explicit safe
 DTO RPCs for the roster and aggregate progress, plus RLS-filtered access to only
-the signed-in member's contribution rows. This is the current behavior even where
-older historical examples later in this document describe the original MVP.
+the signed-in member's contribution rows. Migration `0014` keeps invite claiming
+deployable as a forward-only fix by qualifying PL/pgSQL column references that
+collide with output-variable names. This is the current behavior even where older
+historical examples later in this document describe the original MVP.
 
 ---
 
@@ -69,12 +71,14 @@ older historical examples later in this document describe the original MVP.
 | Auth | Supabase Auth (email/password) | Built into Supabase, no separate service |
 
 **Runtime versions (from package.json):**
-- Next.js: 16.2.10
+- Next.js: 16.3.0
 - React: 19.2.4
 - @supabase/ssr: ^0.12.0
 - @supabase/supabase-js: ^2.110.2
 - Tailwind CSS: ^4
 - TypeScript: ^5
+- Playwright: 1.62.1
+- Supabase CLI: 2.111.0
 
 ---
 

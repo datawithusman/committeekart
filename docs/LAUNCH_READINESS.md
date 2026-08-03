@@ -18,9 +18,9 @@ and real-user validation.
 The application builds successfully and the local launch-hardening foundation now
 protects committee creation/roster invariants, member privacy boundaries, auth
 redirects, and CSV/phone edge cases. It is still not public-launch ready: staging
-evidence, recovery/abuse flows, E2E and broader RLS coverage, product-scope
-decisions, PWA completion, production operations, legal review, and real-user
-validation remain open.
+evidence, recovery/abuse flows, broader E2E/RLS coverage, product-scope decisions,
+PWA completion, production operations, legal review, and real-user validation
+remain open.
 
 ## Release gates
 
@@ -107,14 +107,20 @@ validation remain open.
 - Production credentials, invite tokens, user data, and private phone numbers must
   never be copied into this repository as evidence.
 
-## Foundation evidence awaiting staging confirmation
+## Local/PR foundation evidence awaiting staging confirmation
 
 - Requirements/design: `specs/launch_hardening_foundation_design.md`
 - Database implementation: `supabase/migrations/0013_launch_hardening_foundation.sql`
+- Invite-claim forward fix: `supabase/migrations/0014_fix_invite_claim_ambiguity.sql`
 - Transactional integration test: `supabase/tests/0013_launch_hardening_foundation.test.sql`
 - Pure regression tests: `src/lib/__tests__/`
+- Browser journeys: `e2e/tests/launch-journeys.spec.ts`
+- Protected local orchestration: `scripts/run-e2e-local.mjs`
+- Browser/CI configuration: `playwright.config.ts`, `.github/workflows/ci.yml`
 - Local gates to record per release: ESLint, TypeScript, Vitest, clean local
-  migration/integration run, and production Next.js build
+  migration/integration run, production Next.js build, and Playwright
+- 2026-08-04 local E2E evidence: 4/4 desktop/mobile standard run and 8/8
+  `--repeat-each=2` run; hosted staging not yet configured
 
 These files are implementation evidence, not production approval. Gate checkboxes
 remain open until their staging/production or product/legal evidence is attached

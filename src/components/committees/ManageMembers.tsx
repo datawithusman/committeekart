@@ -164,6 +164,7 @@ export default function ManageMembers({
             <form onSubmit={handleAdd} className="flex flex-col gap-3 sm:flex-row">
               <input
                 type="text"
+                aria-label="Naya member ka naam"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 maxLength={100}
@@ -172,6 +173,7 @@ export default function ManageMembers({
               />
               <input
                 type="tel"
+                aria-label="Naya member ka phone"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
                 maxLength={20}

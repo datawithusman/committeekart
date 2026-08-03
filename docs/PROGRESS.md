@@ -14,7 +14,7 @@ integrity and role/privacy gaps before more growth work is added.
 
 ## Completed product foundation
 
-- [x] Next.js 16, TypeScript, Tailwind CSS, Supabase Auth/PostgreSQL/RLS
+- [x] Next.js 16.3, TypeScript, Tailwind CSS, Supabase Auth/PostgreSQL/RLS
 - [x] Landing page, signup/login/logout, protected dashboard, settings
 - [x] Committee create/read/edit/delete
 - [x] Members, contribution status, draw schedule, dashboard summaries
@@ -39,11 +39,14 @@ integrity and role/privacy gaps before more growth work is added.
 - [x] CSP and browser security response headers
 - [x] 71 unit/regression tests across 6 Vitest files
 - [x] Transactional PostgreSQL integration test for migration `0013`
-- [x] Local clean-schema migration run through `0013`
+- [x] Local clean-schema migration run through `0014`
+- [x] Protected local Supabase + production-build Playwright runner
+- [x] Desktop/mobile organizer, invitee, payment, privacy, and redirect E2E journeys
+- [x] GitHub Actions E2E job with failure artifacts
 - [ ] Staging migration, RLS test, and browser smoke-test evidence
 - [ ] Production rollout approval
 
-## Database migration history (13)
+## Database migration history (14)
 
 | Migration | Purpose |
 |---|---|
@@ -60,12 +63,13 @@ integrity and role/privacy gaps before more growth work is added.
 | 0011 | Duration synchronization on roster changes |
 | 0012 | Existing committee data repair |
 | 0013 | Atomic creation, invariant-safe roster changes, safe DTO RPCs, grants |
+| 0014 | Forward-only fix for ambiguous columns in authenticated invite claiming |
 
 ## Next release priorities
 
-1. Apply migration `0013` to an isolated staging Supabase project.
-2. Run organizer, member, outsider, invite, CSV, and contribution browser tests.
-3. Add Playwright E2E tests for the critical organizer/member journeys.
+1. Apply all pending migrations through `0014` to an isolated staging Supabase project.
+2. Run the automated suite and manual organizer/member/outsider/CSV smoke matrix on staging.
+3. Expand Playwright/RLS coverage for attacker, deletion, CSV, and failure paths.
 4. Implement and verify password reset and invite expiry/rotation.
 5. Decide launch scope for auction draws, plan/pricing copy, and status workflows.
 6. Finish PWA icons/offline strategy and mobile installation testing.
@@ -88,5 +92,5 @@ integrity and role/privacy gaps before more growth work is added.
 1. Read `AGENTS.md`, this file, and `docs/LAUNCH_READINESS.md`.
 2. Review `git status`, the active branch, and the latest pull request checks.
 3. Read the relevant bundled Next.js 16 guide before changing framework behavior.
-4. Run lint, TypeScript, Vitest, database integration, and production build.
+4. Run lint, TypeScript, Vitest, production build, and `npm run test:e2e`.
 5. Record evidence in the pull request; never mark a launch gate from assumption.

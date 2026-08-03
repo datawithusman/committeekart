@@ -21,6 +21,11 @@ values
     '33333333-3333-4333-8333-333333333333',
     'outsider@example.test',
     '{"full_name":"Test Outsider"}'::jsonb
+  ),
+  (
+    '44444444-4444-4444-8444-444444444444',
+    'second-outsider@example.test',
+    '{"full_name":"Second Test Outsider"}'::jsonb
   );
 
 set local role authenticated;
@@ -266,6 +271,58 @@ end;
 $$;
 
 reset role;
+select set_config(
+  'test.claim_invite_token',
+  (
+    select invite_token from members
+    where name = 'Sara Malik'
+      and committee_id = (
+        select id from committees where name = 'Launch Test Committee'
+      )
+  ),
+  true
+);
+set local role authenticated;
+select set_config(
+  'request.jwt.claim.sub',
+  '33333333-3333-4333-8333-333333333333',
+  true
+);
+
+do $$
+declare
+  committee_uuid uuid;
+  claim_result record;
+begin
+  select id into committee_uuid
+  from committees where name = 'Launch Test Committee';
+
+  select * into claim_result
+  from public.claim_member_profile(current_setting('test.claim_invite_token'));
+
+  if not claim_result.success
+     or claim_result.error is not null
+     or claim_result.committee_id <> committee_uuid then
+    raise exception 'Invite claim failed: %', claim_result.error;
+  end if;
+end;
+$$;
+
+reset role;
+do $$
+begin
+  if not exists (
+    select 1 from members m
+    inner join committees c on c.id = m.committee_id
+    where c.name = 'Launch Test Committee'
+      and m.name = 'Sara Malik'
+      and m.user_id = '33333333-3333-4333-8333-333333333333'
+  ) then
+    raise exception 'Invite claim did not link the member account.';
+  end if;
+end;
+$$;
+
 set local role authenticated;
 
 select set_config(
@@ -298,7 +355,7 @@ $$;
 
 select set_config(
   'request.jwt.claim.sub',
-  '33333333-3333-4333-8333-333333333333',
+  '44444444-4444-4444-8444-444444444444',
   true
 );
 

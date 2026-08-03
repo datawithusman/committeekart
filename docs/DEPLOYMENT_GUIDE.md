@@ -34,7 +34,7 @@ Before deploying, ensure the following are ready:
 | GitHub account | The repo must be on GitHub (https://github.com/datawithusman/committeekart) |
 | Vercel account | Sign up free at https://vercel.com (use GitHub login) |
 | Supabase project | A production Supabase project with the schema migrated |
-| Node.js 18+ | Local development environment tested |
+| Node.js 20+ | Matches GitHub Actions and the supported local baseline |
 | Build verified | `npm run build` passes locally with no errors |
 
 ### 1.2 Step-by-Step Vercel Deploy Process
@@ -258,8 +258,9 @@ to your production Supabase project.
 | `supabase/migrations/0011_sync_duration_on_member_change.sql` | Duration/member synchronization |
 | `supabase/migrations/0012_repair_existing_data.sql` | Existing-data invariant repair |
 | `supabase/migrations/0013_launch_hardening_foundation.sql` | Atomic creation, safe roster changes/DTOs, explicit grants |
+| `supabase/migrations/0014_fix_invite_claim_ambiguity.sql` | Forward-only qualified-column fix for invite claiming |
 
-A fresh environment requires all 13 files in order. The migration history table,
+A fresh environment requires all 14 files in order. The migration history table,
 not a document checklist, is the final record of what an environment has applied.
 
 ### 4.2 Safe migration promotion
@@ -267,7 +268,7 @@ not a document checklist, is the final record of what an environment has applied
 1. Confirm the exact Git commit and migration files being released.
 2. Create and record a restorable production backup (see Section 8).
 3. Start a fresh local database and apply every migration in order.
-4. Run `supabase/tests/0013_launch_hardening_foundation.test.sql` locally.
+4. Run `npm run test:e2e`; it includes the SQL integration test and production build.
 5. Link the CLI to the isolated **staging** project and review `supabase db push --dry-run`.
 6. Apply to staging, then run organizer/member/outsider and migration smoke tests.
 7. Obtain release approval and schedule the production window.
@@ -286,6 +287,10 @@ applied before the matching web deployment. If the web deployment is rolled back
 the migration may remain. Database rollback should normally use a verified backup
 or a separately reviewed forward-fix migration; do not improvise destructive SQL
 against live data.
+
+Migration `0014` is the forward fix for invite claiming and must be applied with
+this web release. Do not edit or reapply `0013` in an environment where it already
+exists.
 
 ### 4.3 Migration Best Practices
 
@@ -318,6 +323,22 @@ npx supabase db push
 This applies all unapplied migrations in order. The CLI tracks which
 migrations have been run. Re-link explicitly and repeat the reviewed dry run only
 during an approved production release.
+
+### 4.5 Disposable local release verification
+
+With Docker Desktop running and Playwright Chromium installed:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+The runner starts a minimal local Supabase stack, applies every migration, runs
+the transactional migration `0013` regression, builds Next.js using local public
+credentials, and executes desktop/mobile Chromium journeys. Cleanup runs even on
+failure. The command refuses to proceed if the repository's local Supabase stack
+is already running, protecting developer-owned local data. This gate never links
+to or mutates hosted Supabase projects.
 
 ---
 
@@ -516,44 +537,15 @@ Google Play has specific testing requirements for new apps:
 
 ### 6.2 GitHub Actions Workflow
 
-Create a file at `.github/workflows/ci.yml`:
+The source of truth is `.github/workflows/ci.yml`. It contains two required jobs:
 
-```yaml
-name: CI
+- `ci`: install, ESLint, TypeScript, 71 Vitest tests, and production build.
+- `e2e` (after `ci`): install Chromium with OS dependencies, run the protected
+  disposable Supabase/database/Playwright suite, and retain the HTML report on
+  failure for 14 days.
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-jobs:
-  quality-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Build
-        run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-```
+No hosted database credential is required by the E2E job. Build placeholders are
+used only where Next.js validates public environment-variable presence.
 
 ### 6.3 Pipeline Stages
 
@@ -576,13 +568,13 @@ Code Push
 [5] Build (next build) ------ FAIL --> Notify developer
     |
     v
-[6] Deploy to Vercel Preview (auto on PR)
+[6] Local Supabase + SQL integration
     |
     v
 [7] E2E Tests (Playwright) -- FAIL --> Block merge
     |
     v
-[8] Merge to main
+[8] Vercel Preview review + merge approval
     |
     v
 [9] Deploy to Vercel Production (auto)
@@ -597,15 +589,15 @@ deploy step in GitHub Actions for web. Vercel handles:
 - Automatic preview deploy on pull requests
 - Instant rollback via dashboard
 
-GitHub Actions is used for pre-deploy checks (lint, test, build). Vercel
-handles the actual deployment.
+GitHub Actions is used for pre-deploy checks (lint, unit test, build, database
+integration, and browser E2E). Vercel handles the actual deployment.
 
 ### 6.5 Branch Protection Rules
 
 Set up on GitHub (Settings > Branches > Branch protection rules):
 
 1. Require pull request before merging to main
-2. Require status checks to pass (lint, type check, build)
+2. Require both `ci` and `e2e` status checks to pass
 3. Require at least 1 approval (if working in a team)
 4. Require branches to be up to date before merging
 
@@ -783,6 +775,7 @@ Before going to production, verify every item:
 - [ ] `npm run lint` passes with no errors
 - [ ] `npx tsc --noEmit` passes with no type errors
 - [ ] `npm run build` succeeds
+- [ ] `npm run test:e2e` passes on a disposable local stack
 - [ ] No `console.log` statements in production code
 - [ ] No hardcoded secrets or API keys
 

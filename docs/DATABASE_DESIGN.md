@@ -792,7 +792,7 @@ It is a single source of truth and cannot be bypassed by the client.
 
 ---
 
-## 11. Launch-hardening database boundary (migration 0013)
+## 11. Launch-hardening database boundary (migrations 0013-0014)
 
 ### Invariants
 
@@ -830,3 +830,7 @@ operations to `authenticated`, and keeps RLS enabled. SECURITY DEFINER functions
 have public execution revoked and are granted to the smallest intended role.
 Only the two minimal invite-lookup RPCs remain callable by `anon` for the public
 invite landing page.
+
+Migration `0014_fix_invite_claim_ambiguity.sql` is a forward-only replacement of
+`claim_member_profile`. It qualifies every `members` column reference to prevent
+PL/pgSQL output-variable ambiguity during an authenticated invite claim.

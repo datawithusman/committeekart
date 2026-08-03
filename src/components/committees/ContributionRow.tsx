@@ -80,7 +80,11 @@ export default function ContributionRow({
   const whatsappUrl = getWhatsAppUrl();
 
   return (
-    <div className="rounded-lg border border-border px-4 py-3">
+    <div
+      role="group"
+      aria-label={`Contribution for ${memberName}`}
+      className="rounded-lg border border-border px-4 py-3"
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           {/* Avatar */}

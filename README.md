@@ -13,8 +13,8 @@ a transparent read-only view of their own payments and committee progress.
 
 The web application is already connected to GitHub, Vercel, and Supabase. Core
 organizer and member flows exist, but public launch remains gated by staging
-verification, password recovery, E2E/RLS coverage, operations, legal review, PWA
-completion, and real Pakistan-market beta feedback. See
+verification, password recovery, broader attacker/RLS coverage, operations,
+legal review, PWA completion, and real Pakistan-market beta feedback. See
 [Launch Readiness](docs/LAUNCH_READINESS.md) for the release source of truth.
 
 ## Implemented
@@ -30,17 +30,18 @@ completion, and real Pakistan-market beta feedback. See
 - Organizer-only, spreadsheet-safe CSV export
 - Profile settings, dark mode, responsive UI, manifest, and Vercel deployment
 - Security response headers and Supabase RLS/privilege controls
-- 71 Vitest regression tests, a PostgreSQL integration test, and GitHub Actions CI
+- 71 Vitest tests and a transactional PostgreSQL integration test
+- Playwright launch journeys on desktop/mobile Chromium with GitHub Actions CI
 
 ## Technology
 
 | Layer | Technology |
 |---|---|
-| Web | Next.js 16 App Router, React 19, TypeScript |
+| Web | Next.js 16.3 App Router, React 19, TypeScript |
 | UI | Tailwind CSS 4 |
 | Data/Auth | Supabase PostgreSQL, Auth, RLS, RPCs |
 | Hosting | Vercel |
-| Tests | Vitest and local Supabase/PostgreSQL |
+| Tests | Vitest, local Supabase/PostgreSQL, Playwright |
 
 ## Local development
 
@@ -48,7 +49,7 @@ completion, and real Pakistan-market beta feedback. See
 
 - Node.js 20 or newer
 - npm
-- Docker Desktop for local database verification
+- Docker Desktop for local database and browser-flow verification
 
 ### Web app
 
@@ -99,23 +100,31 @@ npm run lint
 npx tsc --noEmit
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
 The database regression script is `supabase/tests/0013_launch_hardening_foundation.test.sql`.
-Run it only against a disposable local/test database; it wraps fixtures in a
-transaction and rolls them back.
+`npm run test:e2e` starts a disposable minimal Supabase stack, applies all
+migrations, runs that transactional database test, builds the production app,
+and runs Playwright in desktop and Pixel 7 Chromium projects. It stops and
+removes its stack in a `finally` cleanup. To protect developer data, the command
+refuses to run if the repository's local Supabase stack is already active.
 
 ## Repository map
 
 ```text
 committeekart/
 |-- docs/                  Product, architecture, test, and operations docs
+|-- e2e/                   Playwright page objects and launch journeys
 |-- specs/                 Change-specific requirements and design records
 |-- src/app/               Next.js routes, Server Components, and actions
 |-- src/components/        Shared and feature UI components
 |-- src/lib/               Domain helpers, Supabase clients, and unit tests
 |-- supabase/migrations/   Ordered production database migrations
 |-- supabase/tests/        PostgreSQL integration tests
+|-- scripts/               Protected local test orchestration
+|-- playwright.config.ts   Desktop/mobile browser test configuration
 |-- proxy.ts               Session refresh and route protection
 `-- .github/workflows/     Pull-request quality checks
 ```

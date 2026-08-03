@@ -42,7 +42,7 @@ This document covers:
 
 ---
 
-## Current API baseline (migration 0013)
+## Current API baseline (migrations 0013-0014)
 
 This section supersedes older MVP examples in this document where they conflict.
 
@@ -67,6 +67,10 @@ This section supersedes older MVP examples in this document where they conflict.
 | `get_committee_member_roster` | committee UUID | Safe roster: ID, name, draw index, organizer flag |
 | `get_committee_progress` | committee UUID | Total/paid/collected/completed-draw aggregates |
 | `claim_member_profile` | invite token | Links the authenticated user after duplicate/eligibility checks |
+
+Migration `0014` is a forward-only correction for the invite-claim RPC: table
+columns are explicitly qualified so PostgreSQL cannot confuse `committee_id` with
+the `RETURNS TABLE` output variable.
 
 `anon` has no table privileges. The public invite page may execute only the two
 minimal invite lookup RPCs. Authenticated operations still pass through RLS or an
