@@ -17,10 +17,12 @@ and real-user validation.
 
 The application builds successfully and the local launch-hardening foundation now
 protects committee creation/roster invariants, member privacy boundaries, auth
-redirects, and CSV/phone edge cases. It is still not public-launch ready: staging
-evidence, recovery/abuse flows, broader E2E/RLS coverage, product-scope decisions,
-PWA completion, production operations, legal review, and real-user validation
-remain open.
+redirects, CSV/phone edge cases, legacy draw reconciliation, and least-privilege
+database grants. A read-only hosted audit has also established the exact
+production baseline through migration `0012`. It is still not public-launch
+ready: isolated staging, verified backup/restore, Auth hardening, recovery/abuse
+flows, broader E2E/RLS coverage, product-scope decisions, PWA completion,
+production operations, legal review, and real-user validation remain open.
 
 ## Release gates
 
@@ -112,7 +114,12 @@ remain open.
 - Requirements/design: `specs/launch_hardening_foundation_design.md`
 - Database implementation: `supabase/migrations/0013_launch_hardening_foundation.sql`
 - Invite-claim forward fix: `supabase/migrations/0014_fix_invite_claim_ambiguity.sql`
+- Guarded production reconciliation: `supabase/migrations/0015_repair_draw_schedule_invariants.sql`
+- Least-privilege RPC/Data API grants: `supabase/migrations/0016_harden_data_api_privileges.sql`
+- RLS/index optimization: `supabase/migrations/0017_optimize_rls_plans.sql`
+- Hosted audit evidence: `docs/SUPABASE_PRODUCTION_AUDIT_2026-08-04.md`
 - Transactional integration test: `supabase/tests/0013_launch_hardening_foundation.test.sql`
+- Production-like reconciliation fixture/tests: `supabase/tests/0015_production_reconciliation.fixture.sql`, `supabase/tests/0015_production_reconciliation.unsafe.sql`, `supabase/tests/0015_production_reconciliation.test.sql`
 - Pure regression tests: `src/lib/__tests__/`
 - Browser journeys: `e2e/tests/launch-journeys.spec.ts`
 - Protected local orchestration: `scripts/run-e2e-local.mjs`
@@ -121,6 +128,13 @@ remain open.
   migration/integration run, production Next.js build, and Playwright
 - 2026-08-04 local E2E evidence: 4/4 desktop/mobile standard run and 8/8
   `--repeat-each=2` run; hosted staging not yet configured
+- 2026-08-04 hosted read-only evidence: production schema matches `0012`, hosted
+  migration history is empty, two committee matrices are structurally valid, and
+  one committee has six archived-repair-eligible scheduled draws outside its
+  duration
+- 2026-08-04 reconciliation evidence: production-like migration fixture, database
+  lint, lifecycle SQL integration, production build, and desktop/mobile Playwright
+  all pass locally; ESLint, TypeScript, and 71/71 Vitest assertions also pass
 
 These files are implementation evidence, not production approval. Gate checkboxes
 remain open until their staging/production or product/legal evidence is attached

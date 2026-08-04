@@ -259,8 +259,11 @@ to your production Supabase project.
 | `supabase/migrations/0012_repair_existing_data.sql` | Existing-data invariant repair |
 | `supabase/migrations/0013_launch_hardening_foundation.sql` | Atomic creation, safe roster changes/DTOs, explicit grants |
 | `supabase/migrations/0014_fix_invite_claim_ambiguity.sql` | Forward-only qualified-column fix for invite claiming |
+| `supabase/migrations/0015_repair_draw_schedule_invariants.sql` | Guarded archive and repair for legacy out-of-range scheduled draws |
+| `supabase/migrations/0016_harden_data_api_privileges.sql` | Least-privilege current and future Data API/RPC grants |
+| `supabase/migrations/0017_optimize_rls_plans.sql` | RLS auth init-plan optimization and missing draw-member index |
 
-A fresh environment requires all 14 files in order. The migration history table,
+A fresh environment requires all 17 files in order. The migration history table,
 not a document checklist, is the final record of what an environment has applied.
 
 ### 4.2 Safe migration promotion
@@ -291,6 +294,29 @@ against live data.
 Migration `0014` is the forward fix for invite claiming and must be applied with
 this web release. Do not edit or reapply `0013` in an environment where it already
 exists.
+
+Migrations `0015` through `0017` are the audited production-reconciliation layer.
+`0015` aborts if live member, contribution, amount, due-date, or valid-range draw
+invariants differ from the reviewed state. It copies every removed scheduled draw
+to `private.draw_schedule_repair_0015` before deletion. `0016` removes legacy
+blanket grants and `0017` improves RLS planning without changing authorization
+semantics. See `docs/SUPABASE_PRODUCTION_AUDIT_2026-08-04.md` for evidence and the
+environment-specific rollout sequence.
+
+#### Existing production baseline reconciliation
+
+The CommitteeKart production schema was manually applied through `0012`, while
+its hosted migration-history table is empty. Do not run `db push` until all of the
+following are true:
+
+1. The hosted schema is reconfirmed to match `0012`.
+2. An isolated staging environment has passed the complete release gate.
+3. A restorable encrypted production logical backup has been verified.
+4. Versions `0001` through `0012` are marked applied with `migration repair`.
+5. A linked dry run lists only `0013` through `0017`.
+
+Migration-history repair changes tracking metadata only. It does not apply SQL.
+It is still a production write and requires the approved release window.
 
 ### 4.3 Migration Best Practices
 
@@ -333,12 +359,13 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The runner starts a minimal local Supabase stack, applies every migration, runs
-the transactional migration `0013` regression, builds Next.js using local public
-credentials, and executes desktop/mobile Chromium journeys. Cleanup runs even on
-failure. The command refuses to proceed if the repository's local Supabase stack
-is already running, protecting developer-owned local data. This gate never links
-to or mutates hosted Supabase projects.
+The runner starts a minimal local Supabase stack, resets through `0014`, recreates
+the audited production draw defect, applies and verifies `0015` through `0017`,
+runs database function lint and the transactional `0013` regression, builds
+Next.js using local public credentials, and executes desktop/mobile Chromium
+journeys. Cleanup runs even on failure. The command refuses to proceed if the
+repository's local Supabase stack is already running, protecting developer-owned
+local data. This gate never links to or mutates hosted Supabase projects.
 
 ---
 

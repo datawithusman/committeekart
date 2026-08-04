@@ -39,14 +39,20 @@ integrity and role/privacy gaps before more growth work is added.
 - [x] CSP and browser security response headers
 - [x] 71 unit/regression tests across 6 Vitest files
 - [x] Transactional PostgreSQL integration test for migration `0013`
-- [x] Local clean-schema migration run through `0014`
+- [x] Read-only production schema/data/Auth/advisor audit with sanitized evidence
+- [x] Production schema proven equivalent to migrations `0001` through `0012`
+- [x] Guarded archive/repair for six legacy out-of-range scheduled draws
+- [x] Least-privilege current/future Data API and RPC grants
+- [x] RLS init-plan optimization and missing draw-member index
+- [x] Production-like reconciliation fixture and privilege/default-ACL tests
+- [x] Local clean-schema migration run through `0017`
 - [x] Protected local Supabase + production-build Playwright runner
 - [x] Desktop/mobile organizer, invitee, payment, privacy, and redirect E2E journeys
 - [x] GitHub Actions E2E job with failure artifacts
 - [ ] Staging migration, RLS test, and browser smoke-test evidence
 - [ ] Production rollout approval
 
-## Database migration history (14)
+## Database migration history (17)
 
 | Migration | Purpose |
 |---|---|
@@ -64,17 +70,23 @@ integrity and role/privacy gaps before more growth work is added.
 | 0012 | Existing committee data repair |
 | 0013 | Atomic creation, invariant-safe roster changes, safe DTO RPCs, grants |
 | 0014 | Forward-only fix for ambiguous columns in authenticated invite claiming |
+| 0015 | Guarded archive and repair for legacy out-of-range scheduled draws |
+| 0016 | Least-privilege current/future Data API and RPC grants |
+| 0017 | RLS auth init-plan optimization and draw-member foreign-key index |
 
 ## Next release priorities
 
-1. Apply all pending migrations through `0014` to an isolated staging Supabase project.
-2. Run the automated suite and manual organizer/member/outsider/CSV smoke matrix on staging.
-3. Expand Playwright/RLS coverage for attacker, deletion, CSV, and failure paths.
-4. Implement and verify password reset and invite expiry/rotation.
-5. Decide launch scope for auction draws, plan/pricing copy, and status workflows.
-6. Finish PWA icons/offline strategy and mobile installation testing.
-7. Add error monitoring, privacy-aware analytics, uptime checks, and runbooks.
-8. Complete accessibility, cross-browser, performance, legal, and closed-beta gates.
+1. Approve Pro Branching or a separate isolated staging project/organization.
+2. Apply all migrations through `0017` and run the full release gate on staging.
+3. Create, encrypt, restore-test, and store an off-site production logical backup.
+4. Reconcile hosted migration history through `0012`, then review a dry run that
+   lists only `0013` through `0017`.
+5. Configure custom SMTP, email confirmation, password policy, CAPTCHA, and Auth
+   notifications before public signup.
+6. Expand Playwright/RLS coverage for attacker, deletion, CSV, and failure paths.
+7. Implement and verify password reset and invite expiry/rotation.
+8. Complete product-scope, PWA, monitoring, accessibility, browser, performance,
+   legal, and closed-beta gates.
 
 ## Non-negotiable architecture rules
 

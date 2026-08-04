@@ -792,7 +792,7 @@ It is a single source of truth and cannot be bypassed by the client.
 
 ---
 
-## 11. Launch-hardening database boundary (migrations 0013-0014)
+## 11. Launch-hardening database boundary (migrations 0013-0017)
 
 ### Invariants
 
@@ -834,3 +834,29 @@ invite landing page.
 Migration `0014_fix_invite_claim_ambiguity.sql` is a forward-only replacement of
 `claim_member_profile`. It qualifies every `members` column reference to prevent
 PL/pgSQL output-variable ambiguity during an authenticated invite claim.
+
+### Production reconciliation and rollback boundary
+
+The 2026-08-04 hosted audit proved that production matches schema migrations
+`0001` through `0012` but contains six scheduled draws outside one committee's
+valid four-month range. All valid draws, member assignments, contribution slots,
+amounts, due dates, and paid states are otherwise consistent.
+
+Migration `0015_repair_draw_schedule_invariants.sql` validates those invariants
+before changing data. It aborts on any unexpected state, copies each repair target
+to `private.draw_schedule_repair_0015`, deletes only archived `scheduled` rows
+outside the valid range, and validates the final graph again. The private archive
+has no Data API access. Any restoration must be a reviewed forward migration.
+
+### Least-privilege and RLS planning
+
+Migration `0016_harden_data_api_privileges.sql` removes legacy hosted blanket ACLs,
+regrants only the table operations and RPC calls the application requires, and
+prevents future functions/tables from being exposed automatically. Trigger and
+calendar helper functions are not client-callable.
+
+Migration `0017_optimize_rls_plans.sql` caches `auth.uid()` through scalar
+subqueries in RLS policies, marks the membership helper stable, and adds an index
+for `draws.member_id`. Policy meaning remains unchanged: organizers manage their
+committee graph, members see only their allowed rows, and public invite pages use
+the two privacy-safe invite RPCs.

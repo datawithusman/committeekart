@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const nodeRunner = process.execPath;
@@ -10,6 +10,18 @@ const supabaseConfig = readFileSync(resolve("supabase/config.toml"), "utf8");
 const projectId = /^project_id\s*=\s*"([^"]+)"/m.exec(supabaseConfig)?.[1];
 const databaseTest = readFileSync(
   resolve("supabase/tests/0013_launch_hardening_foundation.test.sql"),
+  "utf8"
+);
+const reconciliationFixture = readFileSync(
+  resolve("supabase/tests/0015_production_reconciliation.fixture.sql"),
+  "utf8"
+);
+const reconciliationTest = readFileSync(
+  resolve("supabase/tests/0015_production_reconciliation.test.sql"),
+  "utf8"
+);
+const unsafeReconciliationFixture = readFileSync(
+  resolve("supabase/tests/0015_production_reconciliation.unsafe.sql"),
   "utf8"
 );
 const forwardedPlaywrightArgs = process.argv.slice(2);
@@ -25,6 +37,24 @@ const excludedServices = [
   "vector",
   "supavisor",
 ].join(",");
+
+const windowsCliTemp =
+  process.platform === "win32" && process.env.LOCALAPPDATA
+    ? resolve(
+        process.env.LOCALAPPDATA,
+        "Temp",
+        "committeekart-supabase-cli"
+      )
+    : undefined;
+
+if (windowsCliTemp) mkdirSync(windowsCliTemp, { recursive: true });
+
+const supabaseCliEnvironment = {
+  ...process.env,
+  ...(windowsCliTemp
+    ? { TEMP: windowsCliTemp, TMP: windowsCliTemp }
+    : {}),
+};
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -43,6 +73,7 @@ function capture(command, args) {
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     encoding: "utf8",
+    env: supabaseCliEnvironment,
   });
 
   if (result.error) throw result.error;
@@ -53,13 +84,52 @@ function capture(command, args) {
   return result.stdout;
 }
 
+function expectCapturedFailure(command, args, expectedMessage) {
+  const result = spawnSync(command, args, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: supabaseCliEnvironment,
+  });
+
+  if (result.error) throw result.error;
+  const combinedOutput = `${result.stdout || ""}\n${result.stderr || ""}`;
+  if (result.status === 0 || !combinedOutput.includes(expectedMessage)) {
+    throw new Error(
+      `Expected command failure containing: ${expectedMessage}`
+    );
+  }
+}
+
 function isLocalStackRunning() {
   const result = spawnSync(
     nodeRunner,
     [supabaseCli, "status", "-o", "json"],
-    { cwd: process.cwd(), stdio: "ignore" }
+    {
+      cwd: process.cwd(),
+      stdio: "ignore",
+      env: supabaseCliEnvironment,
+    }
   );
   return result.status === 0;
+}
+
+function runDatabaseSql(sql) {
+  run(
+    "docker",
+    [
+      "exec",
+      "-i",
+      `supabase_db_${projectId}`,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1",
+    ],
+    { input: sql, stdio: ["pipe", "ignore", "inherit"] }
+  );
 }
 
 function parseEnvironment(output) {
@@ -93,22 +163,74 @@ try {
     throw new Error("Supabase project_id is missing from supabase/config.toml.");
   }
 
-  run(
-    "docker",
+  capture(
+    nodeRunner,
     [
-      "exec",
-      "-i",
-      `supabase_db_${projectId}`,
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "postgres",
-      "-v",
-      "ON_ERROR_STOP=1",
-    ],
-    { input: databaseTest, stdio: ["pipe", "ignore", "inherit"] }
+      supabaseCli,
+      "db",
+      "reset",
+      "--local",
+      "--version",
+      "0014",
+      "--no-seed",
+      "--agent",
+      "no",
+    ]
   );
+
+  runDatabaseSql(reconciliationFixture);
+  runDatabaseSql(unsafeReconciliationFixture);
+  expectCapturedFailure(
+    nodeRunner,
+    [supabaseCli, "migration", "up", "--local", "--agent", "no"],
+    "a non-scheduled draw exists outside the valid range"
+  );
+  console.log("Unsafe reconciliation guard test passed.");
+
+  capture(
+    nodeRunner,
+    [
+      supabaseCli,
+      "db",
+      "reset",
+      "--local",
+      "--version",
+      "0014",
+      "--no-seed",
+      "--agent",
+      "no",
+    ]
+  );
+
+  runDatabaseSql(reconciliationFixture);
+  capture(nodeRunner, [
+    supabaseCli,
+    "migration",
+    "up",
+    "--local",
+    "--agent",
+    "no",
+  ]);
+  runDatabaseSql(reconciliationTest);
+  console.log("Production reconciliation migration test passed.");
+
+  capture(nodeRunner, [
+    supabaseCli,
+    "db",
+    "lint",
+    "--local",
+    "--schema",
+    "public",
+    "--level",
+    "warning",
+    "--fail-on",
+    "error",
+    "--agent",
+    "no",
+  ]);
+  console.log("Database function lint passed.");
+
+  runDatabaseSql(databaseTest);
   console.log("Database integration test passed.");
 
   const localValues = parseEnvironment(
@@ -142,7 +264,11 @@ try {
     const cleanup = spawnSync(
       nodeRunner,
       [supabaseCli, "stop", "--no-backup"],
-      { cwd: process.cwd(), stdio: "inherit" }
+      {
+        cwd: process.cwd(),
+        stdio: "inherit",
+        env: supabaseCliEnvironment,
+      }
     );
     if (cleanup.status !== 0) exitCode = 1;
   }

@@ -51,7 +51,7 @@ and staging evidence remain open.
 | Aspect | Current evidence | Next gate |
 |--------|------------------|-----------|
 | Unit/regression | 71 Vitest tests across 6 files | Action/component coverage and coverage threshold |
-| Database integration | Transactional PostgreSQL foundation test after migrations 0013-0014 | Run against staging and expand role matrix |
+| Database integration | Production-like reconciliation plus transactional lifecycle tests through migration 0017 | Run against staging and expand role matrix |
 | E2E | 2 Playwright journeys x desktop/mobile Chromium (4 tests) | Attacker, CSV, deletion, recovery, and failure paths |
 | Manual | Historical MVP run recorded | Repeat on staging with commit/date/tester evidence |
 | CI/CD | GitHub Actions quality job plus disposable local Supabase E2E job | Require both jobs in branch protection |
@@ -948,8 +948,15 @@ src/lib/__tests__/utils.test.ts
 
 **Tool:** Vitest + Supabase CLI (local Docker instance)
 
-**Implemented:** Docker/local Supabase clean-schema migration through `0014` plus
+**Implemented:** Docker/local Supabase reset through `0014`, a production-like
+fixture with six extra scheduled draws, migration application through `0017`,
+an unsafe completed-draw abort case, database function lint,
+privilege/default-ACL assertions, and
 `supabase/tests/0013_launch_hardening_foundation.test.sql`.
+
+The reconciliation fixture proves that valid member/contribution/paid records are
+preserved while only archived out-of-range scheduled draws are removed. It also
+proves that future public objects are not auto-exposed to Data API roles.
 
 **Implemented in CI:** the E2E runner executes this database test before browser
 tests on every pull request and push to `main`.
@@ -981,8 +988,9 @@ committee deletion, invalid/used invite behavior, password recovery, and error s
 4. Build (`npm run build`)
 5. Run unit tests
 6. Install Playwright Chromium
-7. Start disposable local Supabase, run database integration, production build,
-   and desktop/mobile E2E (`npm run test:e2e`)
+7. Start disposable local Supabase, run production reconciliation, database lint,
+   lifecycle integration, production build, and desktop/mobile E2E
+   (`npm run test:e2e`)
 8. Upload the Playwright HTML report when E2E fails
 
 ### 12.5 Visual Regression Testing
