@@ -43,18 +43,18 @@ answer four questions before any release:
 
 ### Current Status
 
-The project is in Phase 1 (Foundation) and Phase 2 (Core Features).
-Testing is currently **manual**. Automated test suites (unit, integration,
-E2E) are planned for Phase 3 as described in
-[Section 12](#12-future-testing-improvements).
+The private-beta foundation now has automated domain, database, and critical-path
+browser regression coverage. It is not public-launch ready because broader
+attacker/RLS and failure-path coverage, accessibility, cross-browser, performance,
+and staging evidence remain open.
 
-| Aspect | Current | Target (Phase 3) |
-|--------|---------|-------------------|
-| Unit tests | Not yet | Vitest, 80%+ coverage |
-| Integration tests | Not yet | Vitest + Supabase local |
-| E2E tests | Not yet | Playwright |
-| Manual testing | Active | Ongoing |
-| CI/CD pipeline | Not yet | GitHub Actions |
+| Aspect | Current evidence | Next gate |
+|--------|------------------|-----------|
+| Unit/regression | 71 Vitest tests across 6 files | Action/component coverage and coverage threshold |
+| Database integration | Production-like reconciliation plus transactional lifecycle tests through migration 0017 | Run against staging and expand role matrix |
+| E2E | 2 Playwright journeys x desktop/mobile Chromium (4 tests) | Attacker, CSV, deletion, recovery, and failure paths |
+| Manual | Historical MVP run recorded | Repeat on staging with commit/date/tester evidence |
+| CI/CD | GitHub Actions quality job plus disposable local Supabase E2E job | Require both jobs in branch protection |
 
 ---
 
@@ -96,14 +96,13 @@ Tests the full user journey through the browser, from landing page to
 committee creation to contribution tracking.
 
 **Scope:**
-- Landing page renders correctly
-- Signup and login forms submit and redirect properly
-- Dashboard shows committees and stats
-- Committee creation form with dynamic member rows
-- Committee detail page with contribution toggles
-- Draw schedule display
-- Protected route redirects (unauthenticated users sent to /login)
-- Authenticated users redirected away from /login and /signup
+- Signup, logout, login, and safe redirect handling
+- Atomic fixed-order committee creation with an external member
+- WhatsApp invite extraction, invitee signup, and membership claim
+- Member privacy and read-only organizer-control boundaries
+- Organizer payment mutation and persistent roster lock
+- Paid-state visibility when the member signs back in
+- Desktop Chromium and Pixel 7 mobile Chromium projects
 
 ### 2.4 User Acceptance Testing (UAT)
 
@@ -126,11 +125,12 @@ acting as both organizer and member, using realistic scenarios.
 | Component | Value |
 |-----------|-------|
 | OS | Windows 11 (win32 10.0.26200) |
-| Node.js | 18+ (built with Node 24) |
+| Node.js | 20+ |
 | Package manager | npm 10+ |
-| Framework | Next.js 16.2.10 |
-| Database | Supabase project (josuxzrioqpufdidtbct) |
-| Dev server | `npm run dev` at http://localhost:3000 |
+| Framework | Next.js 16.3.0 |
+| Database | Disposable local Supabase/PostgreSQL 17 for automation |
+| Browser | Playwright Chromium 1.62.1, desktop + Pixel 7 profiles |
+| Dev server | Production build at http://127.0.0.1:3000 for E2E |
 
 ### 3.2 Test Data
 
@@ -152,12 +152,19 @@ Use the following test accounts and scenarios:
 
 ### 3.3 Setup Steps Before Testing
 
-1. Ensure the development server is running (`npm run dev`)
-2. Confirm Supabase env variables are set in `.env.local`
-3. Confirm the database schema migrations have been run
-4. Clear test data from previous runs if needed
-5. Open the app at http://localhost:3000 in a fresh browser session
-   (incognito recommended)
+For the automated launch suite:
+
+1. Start Docker Desktop.
+2. Install dependencies with `npm ci`.
+3. Install Chromium once with `npx playwright install chromium`.
+4. Ensure this repository's local Supabase stack is stopped.
+5. Run `npm run test:e2e`.
+
+The runner creates and owns a disposable minimal Supabase stack, applies all 14
+migrations, executes the rollback-only SQL integration test, builds Next.js with
+local public credentials, starts the production server, runs Playwright, and
+removes the stack even when a test fails. It refuses to reset an already-running
+stack so a developer's local data is not silently deleted.
 
 ---
 
@@ -185,7 +192,7 @@ Use the following test accounts and scenarios:
 | **Expected Result** | User is redirected back to /signup with an error message: "Yeh email pehle se registered hai. Login karein." |
 | **Status** | Pass |
 
-### TC-AUTH-003: Signup with short password (under 6 characters)
+### TC-AUTH-003: Signup with short password (under 8 characters)
 
 | Field | Value |
 |-------|-------|
@@ -343,7 +350,7 @@ Use the following test accounts and scenarios:
 | **Expected Result** | Error: "Kam az kam 2 members chahiye (aap + 1 aur)." |
 | **Status** | Pass |
 
-### TC-CC-006: Validation - duration must be between 1 and 60
+### TC-CC-006: Validation - duration must be between 2 and 50
 
 | Field | Value |
 |-------|-------|
@@ -726,16 +733,16 @@ accounts (Organizer A and Organizer B).
 | **Expected Result** | The insert is blocked by the WITH CHECK clause of the RLS policy. |
 | **Status** | Pass |
 
-### TC-RLS-008: Member can view their own committee (future feature)
+### TC-RLS-008: Member can view their own committee safely
 
 | Field | Value |
 |-------|-------|
 | **Test Case ID** | TC-RLS-008 |
 | **Description** | A member (with a user_id) can view the committee they belong to |
-| **Pre-conditions** | A member row exists with user_id = logged-in user. Note: member claim flow is a Phase 2 feature. |
+| **Pre-conditions** | An invited member has claimed the matching member row. |
 | **Steps** | 1. Log in as the member. 2. Query the committee they belong to. |
-| **Expected Result** | The committee row is returned. The "Members can view their committees" policy (adjusted in migration 0002) allows this. |
-| **Status** | Pending (feature not fully implemented yet) |
+| **Expected Result** | The committee and safe roster/progress DTOs are returned without other members' private payment/contact data. |
+| **Status** | Pass (PostgreSQL integration + Playwright launch journey) |
 
 ---
 
@@ -851,30 +858,41 @@ accounts (Organizer A and Organizer B).
 | **Expected Result** | All pages are readable and usable. Stat cards stack vertically. Forms are full width. No horizontal scrolling. |
 | **Status** | Pass |
 
+### Automated launch journeys
+
+| Journey | Automated assertions | Projects | Status |
+|---------|----------------------|----------|--------|
+| Organizer and invited member | Signup, atomic creation, WhatsApp invite, claim, member privacy/read-only controls, organizer payment, roster lock, member paid state | Desktop Chromium, Pixel 7 Chromium | Pass |
+| External login redirect defense | A successful login supplied an absolute external redirect and remained on the trusted dashboard origin | Desktop Chromium, Pixel 7 Chromium | Pass |
+
+Local evidence on 2026-08-04: 4/4 standard run and 8/8 with
+`--repeat-each=2`. Hosted staging evidence is still required before release.
+
 ---
 
 ## 11. Known Issues and Limitations
 
-### 11.1 No Automated Test Suite
+### 11.1 Automated coverage is incomplete
 
-The project currently has no unit, integration, or E2E test suites.
-All testing is manual. This means regressions can be introduced without
-detection until a user encounters them.
+Vitest covers draw schedules, redirect validation, auth validation, safe dates,
+Pakistan phone normalization, and CSV safety. A local PostgreSQL integration test
+covers atomic creation, add/remove invariants, activity locking, safe member DTOs,
+invite claiming, and outsider rejection. Playwright covers the two launch journeys
+listed above. Server Action/component units, broader direct-RLS attacks, CSV,
+deletion, recovery, and negative browser paths remain.
 
-### 11.2 No Database Transactions
+### 11.2 Transactional boundary requires migration 0013
 
-Committee creation is not wrapped in a database transaction (a Supabase
-client limitation). If a step fails mid-creation, cascade cleanup
-deletes the committee, but there is a small window where partial data
-exists. A future improvement would use a Supabase Edge Function or RPC
-to perform the entire creation atomically.
+Committee creation is atomic through `create_committee_atomic`. Environments that
+have not applied migration `0013` cannot run the matching web release, and invite
+claiming requires the forward fix in `0014`. Migration state must therefore be
+verified before deployment.
 
-### 11.3 Member Claim Flow Not Implemented
+### 11.3 Member claim needs abuse and lifecycle testing
 
-Members can be added by name and phone, but there is no flow for a
-member to "claim" their profile by linking their phone to a user account.
-This is planned for Phase 2 but not yet built. Test case TC-RLS-008
-depends on this.
+Invite lookup and the public invite -> signup -> claim -> private member view are
+covered by Playwright. Remaining work includes expiry and rotation policy plus
+replay, duplicate-claim, enumeration, and abuse cases.
 
 ### 11.4 No Email Confirmation Testing
 
@@ -896,15 +914,14 @@ across many runs.
 
 ### 11.7 Time Zone Sensitivity
 
-The "current month" calculation on the committee detail page uses the
-server's local time. If the server time zone differs from the user's
-time zone, the current month index may be off by one near month
-boundaries.
+Contribution due-date generation is calendar-safe, including leap years. Current
+month selection and all PKT boundary behavior still need explicit staging/browser
+tests near midnight and month changes.
 
 ### 11.8 No Cross-Browser Testing
 
-Testing is done on the developer's primary browser. Cross-browser
-testing (Chrome, Firefox, Safari, Edge) is not yet performed.
+Automated browser testing currently uses Chromium desktop and a Pixel 7 viewport.
+Firefox, WebKit/Safari, and explicit Edge coverage are not yet performed.
 
 ---
 
@@ -914,11 +931,12 @@ testing (Chrome, Firefox, Safari, Edge) is not yet performed.
 
 **Tool:** Vitest
 
-**Priority targets:**
-- `src/lib/draw-schedule.ts` - Test all three draw types, edge cases
-  (0 members, mismatched counts), and the shuffle fairness
-- `src/lib/utils.ts` - Test formatCurrency, formatDate, getInitials,
-  addMonths with various inputs
+**Implemented targets:** draw schedules, redirect sanitization, signup/login
+validation, month-end date clamping, Pakistan phone normalization, and CSV
+injection/filename safety.
+
+**Next targets:** action adapters, UI components, profile validation helpers, PKR
+formatting/time-zone behavior, and explicit coverage reporting.
 
 **Example test file structure:**
 ```
@@ -930,18 +948,34 @@ src/lib/__tests__/utils.test.ts
 
 **Tool:** Vitest + Supabase CLI (local Docker instance)
 
-**Approach:** Spin up a local Supabase instance via Docker, run migrations,
-and test Server Actions against real database tables with RLS enabled.
+**Implemented:** Docker/local Supabase reset through `0014`, a production-like
+fixture with six extra scheduled draws, migration application through `0017`,
+an unsafe completed-draw abort case, database function lint,
+privilege/default-ACL assertions, and
+`supabase/tests/0013_launch_hardening_foundation.test.sql`.
+
+The reconciliation fixture proves that valid member/contribution/paid records are
+preserved while only archived out-of-range scheduled draws are removed. It also
+proves that future public objects are not auto-exposed to Data API roles.
+
+**Implemented in CI:** the E2E runner executes this database test before browser
+tests on every pull request and push to `main`.
+
+**Next:** expand coverage for direct table RLS, invite expiry/replay, contribution
+failure paths, deletion, and CSV authorization.
 
 ### 12.3 E2E Tests with Playwright
 
 **Tool:** Playwright
 
-**Critical user journeys to automate:**
-1. Signup -> Dashboard -> Create Committee -> View Detail -> Mark Paid
-2. Login -> Dashboard -> Logout
-3. Protected route access when logged out
-4. RLS isolation between two users
+**Implemented journeys:**
+1. Organizer signup -> atomic committee creation -> invite sharing -> member signup
+   and claim -> private read-only view -> organizer payment and roster lock ->
+   member paid-state verification.
+2. Signup -> logout -> login with an untrusted external redirect -> trusted dashboard.
+
+**Next journeys:** direct attacker/RLS isolation, CSV authorization/content,
+committee deletion, invalid/used invite behavior, password recovery, and error states.
 
 ### 12.4 CI/CD Pipeline with GitHub Actions
 
@@ -952,8 +986,12 @@ and test Server Actions against real database tables with RLS enabled.
 2. Lint (`npm run lint`)
 3. Type check (`npx tsc --noEmit`)
 4. Build (`npm run build`)
-5. Run unit tests (when implemented)
-6. Run E2E tests (when implemented, against a preview deployment)
+5. Run unit tests
+6. Install Playwright Chromium
+7. Start disposable local Supabase, run production reconciliation, database lint,
+   lifecycle integration, production build, and desktop/mobile E2E
+   (`npm run test:e2e`)
+8. Upload the Playwright HTML report when E2E fails
 
 ### 12.5 Visual Regression Testing
 
@@ -1004,18 +1042,16 @@ Test case IDs follow the pattern `TC-{AREA}-{NUMBER}`:
 
 ## Appendix B: Quick Test Runbook
 
-For a fast smoke test before any deployment:
+For a repeatable automated smoke test before any deployment:
 
-1. Start the dev server (`npm run dev`)
-2. Open an incognito browser at http://localhost:3000
-3. Sign up with a new email (TC-AUTH-001)
-4. Verify the dashboard empty state (TC-STAT-005)
-5. Create a committee with 5 members and 5 months duration (TC-CC-001)
-6. Verify the committee detail page renders (TC-UI-006)
-7. Mark one contribution as paid (TC-CT-001)
-8. Check the dashboard stats updated (TC-STAT-002)
-9. Log out and log back in (TC-AUTH-007, TC-AUTH-005)
-10. Run `npm run build` to verify the production build passes
+1. Start Docker Desktop.
+2. Run `npm ci`.
+3. Run `npx playwright install chromium` if the browser is not installed.
+4. Stop any developer-owned local Supabase stack for this repository.
+5. Run `npm run lint`.
+6. Run `npx tsc --noEmit`.
+7. Run `npm test`.
+8. Run `npm run test:e2e`.
 
-If all 10 steps pass, the app is in a deployable state for a smoke
-check.
+Passing these local gates makes the commit eligible for isolated staging. It does
+not authorize a production deployment.

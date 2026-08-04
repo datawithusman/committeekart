@@ -34,7 +34,7 @@ Before deploying, ensure the following are ready:
 | GitHub account | The repo must be on GitHub (https://github.com/datawithusman/committeekart) |
 | Vercel account | Sign up free at https://vercel.com (use GitHub login) |
 | Supabase project | A production Supabase project with the schema migrated |
-| Node.js 18+ | Local development environment tested |
+| Node.js 24.x | Matches Vercel, GitHub Actions, `.nvmrc`, and package engines |
 | Build verified | `npm run build` passes locally with no errors |
 
 ### 1.2 Step-by-Step Vercel Deploy Process
@@ -247,36 +247,76 @@ to your production Supabase project.
 |------|-------------|
 | `supabase/migrations/0001_initial_schema.sql` | Initial schema: tables, enums, RLS policies, trigger |
 | `supabase/migrations/0002_fix_rls_recursion.sql` | Fixes infinite recursion in RLS policies |
+| `supabase/migrations/0003_member_invite_tokens.sql` | Invite tokens and indexes |
+| `supabase/migrations/0004_member_committee_view.sql` | Historical member-view policy |
+| `supabase/migrations/0005_fix_recursion_final.sql` | Final recursion-safe membership/RLS approach |
+| `supabase/migrations/0006_public_invite_lookup.sql` | Minimal public invite lookup RPCs |
+| `supabase/migrations/0007_claim_membership_function.sql` | Invite claim RPC |
+| `supabase/migrations/0008_get_joined_committees.sql` | Joined-committee read RPC |
+| `supabase/migrations/0009_member_management_functions.sql` | Initial roster management RPCs |
+| `supabase/migrations/0010_fix_member_management.sql` | SQL ambiguity repair |
+| `supabase/migrations/0011_sync_duration_on_member_change.sql` | Duration/member synchronization |
+| `supabase/migrations/0012_repair_existing_data.sql` | Existing-data invariant repair |
+| `supabase/migrations/0013_launch_hardening_foundation.sql` | Atomic creation, safe roster changes/DTOs, explicit grants |
+| `supabase/migrations/0014_fix_invite_claim_ambiguity.sql` | Forward-only qualified-column fix for invite claiming |
+| `supabase/migrations/0015_repair_draw_schedule_invariants.sql` | Guarded archive and repair for legacy out-of-range scheduled draws |
+| `supabase/migrations/0016_harden_data_api_privileges.sql` | Least-privilege current and future Data API/RPC grants |
+| `supabase/migrations/0017_optimize_rls_plans.sql` | RLS auth init-plan optimization and missing draw-member index |
 
-### 4.2 Running a Migration on Production
+A fresh environment requires all 17 files in order. The migration history table,
+not a document checklist, is the final record of what an environment has applied.
 
-#### Step 1: Back Up First
+### 4.2 Safe migration promotion
 
-Before any migration, create a backup (see
-[Section 8](#8-backup-and-recovery-strategy)).
+1. Confirm the exact Git commit and migration files being released.
+2. Create and record a restorable production backup (see Section 8).
+3. Start a fresh local database and apply every migration in order.
+4. Run `npm run test:e2e`; it includes the SQL integration test and production build.
+5. Link the CLI to the isolated **staging** project and review `supabase db push --dry-run`.
+6. Apply to staging, then run organizer/member/outsider and migration smoke tests.
+7. Obtain release approval and schedule the production window.
+8. Apply the database migration to production **before** deploying dependent web code.
+9. Deploy the approved web commit and execute the post-deploy smoke runbook.
+10. Monitor errors/data invariants and record the result in the pull request/release.
 
-#### Step 2: Open Supabase SQL Editor
+Never point local integration tests or seed commands at production. Never copy a
+service-role key, access token, invite token, database dump, or customer phone
+number into a command log or Git file.
 
-1. Go to your production Supabase project
-2. Click **SQL Editor** in the left sidebar
-3. Click **"New query"**
+#### Migration 0013 rollout note
 
-#### Step 3: Run the Migration
+Migration `0013` preserves the existing add/remove RPC signatures, so it can be
+applied before the matching web deployment. If the web deployment is rolled back,
+the migration may remain. Database rollback should normally use a verified backup
+or a separately reviewed forward-fix migration; do not improvise destructive SQL
+against live data.
 
-1. Open the migration file from your local repo
-2. Copy the entire contents
-3. Paste into the Supabase SQL Editor
-4. Click **"Run"**
+Migration `0014` is the forward fix for invite claiming and must be applied with
+this web release. Do not edit or reapply `0013` in an environment where it already
+exists.
 
-[SCREENSHOT: Supabase SQL Editor with migration SQL pasted and ready to run]
+Migrations `0015` through `0017` are the audited production-reconciliation layer.
+`0015` aborts if live member, contribution, amount, due-date, or valid-range draw
+invariants differ from the reviewed state. It copies every removed scheduled draw
+to `private.draw_schedule_repair_0015` before deletion. `0016` removes legacy
+blanket grants and `0017` improves RLS planning without changing authorization
+semantics. See `docs/SUPABASE_PRODUCTION_AUDIT_2026-08-04.md` for evidence and the
+environment-specific rollout sequence.
 
-#### Step 4: Verify
+#### Existing production baseline reconciliation
 
-After running:
-1. Check for "Success" message
-2. Go to **Table Editor** and verify the tables exist
-3. Go to **Authentication > Policies** and verify RLS policies are active
-4. Test the app to ensure nothing broke
+The CommitteeKart production schema was manually applied through `0012`, while
+its hosted migration-history table is empty. Do not run `db push` until all of the
+following are true:
+
+1. The hosted schema is reconfirmed to match `0012`.
+2. An isolated staging environment has passed the complete release gate.
+3. A restorable encrypted production logical backup has been verified.
+4. Versions `0001` through `0012` are marked applied with `migration repair`.
+5. A linked dry run lists only `0013` through `0017`.
+
+Migration-history repair changes tracking metadata only. It does not apply SQL.
+It is still a production write and requires the approved release window.
 
 ### 4.3 Migration Best Practices
 
@@ -291,23 +331,41 @@ After running:
 5. **Have a rollback plan.** For every migration, know how to undo it
    (drop table, drop column, restore policy).
 
-### 4.4 Using the Supabase CLI (Alternative)
+### 4.4 Using the Supabase CLI (preferred)
 
 For a more controlled migration process, use the Supabase CLI:
 
 ```bash
-# Install the CLI
-npm install -g supabase
+# Use the repository-compatible CLI without a global install
+npx supabase start
+npx supabase db reset
 
-# Link to your production project
-supabase link --project-ref your-project-ref
-
-# Push migrations
-supabase db push
+# Link to staging first and review before applying
+npx supabase link --project-ref YOUR_STAGING_PROJECT_REF
+npx supabase db push --dry-run
+npx supabase db push
 ```
 
 This applies all unapplied migrations in order. The CLI tracks which
-migrations have been run.
+migrations have been run. Re-link explicitly and repeat the reviewed dry run only
+during an approved production release.
+
+### 4.5 Disposable local release verification
+
+With Docker Desktop running and Playwright Chromium installed:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+The runner starts a minimal local Supabase stack, resets through `0014`, recreates
+the audited production draw defect, applies and verifies `0015` through `0017`,
+runs database function lint and the transactional `0013` regression, builds
+Next.js using local public credentials, and executes desktop/mobile Chromium
+journeys. Cleanup runs even on failure. The command refuses to proceed if the
+repository's local Supabase stack is already running, protecting developer-owned
+local data. This gate never links to or mutates hosted Supabase projects.
 
 ---
 
@@ -506,44 +564,15 @@ Google Play has specific testing requirements for new apps:
 
 ### 6.2 GitHub Actions Workflow
 
-Create a file at `.github/workflows/ci.yml`:
+The source of truth is `.github/workflows/ci.yml`. It contains two required jobs:
 
-```yaml
-name: CI
+- `ci`: install, ESLint, TypeScript, 71 Vitest tests, and production build.
+- `e2e` (after `ci`): install Chromium with OS dependencies, run the protected
+  disposable Supabase/database/Playwright suite, and retain the HTML report on
+  failure for 14 days.
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-jobs:
-  quality-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Build
-        run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-```
+No hosted database credential is required by the E2E job. Build placeholders are
+used only where Next.js validates public environment-variable presence.
 
 ### 6.3 Pipeline Stages
 
@@ -566,13 +595,13 @@ Code Push
 [5] Build (next build) ------ FAIL --> Notify developer
     |
     v
-[6] Deploy to Vercel Preview (auto on PR)
+[6] Local Supabase + SQL integration
     |
     v
 [7] E2E Tests (Playwright) -- FAIL --> Block merge
     |
     v
-[8] Merge to main
+[8] Vercel Preview review + merge approval
     |
     v
 [9] Deploy to Vercel Production (auto)
@@ -587,15 +616,15 @@ deploy step in GitHub Actions for web. Vercel handles:
 - Automatic preview deploy on pull requests
 - Instant rollback via dashboard
 
-GitHub Actions is used for pre-deploy checks (lint, test, build). Vercel
-handles the actual deployment.
+GitHub Actions is used for pre-deploy checks (lint, unit test, build, database
+integration, and browser E2E). Vercel handles the actual deployment.
 
 ### 6.5 Branch Protection Rules
 
 Set up on GitHub (Settings > Branches > Branch protection rules):
 
 1. Require pull request before merging to main
-2. Require status checks to pass (lint, type check, build)
+2. Require both `ci` and `e2e` status checks to pass
 3. Require at least 1 approval (if working in a team)
 4. Require branches to be up to date before merging
 
@@ -610,8 +639,14 @@ CommitteeKart should maintain three environments:
 | Environment | Purpose | Supabase Project | URL |
 |-------------|---------|------------------|-----|
 | **Development** | Local coding and testing | Local Supabase (Docker) or a dev project | `http://localhost:3000` |
-| **Staging** | Pre-production testing, QA | Separate staging Supabase project | `staging.committeekart.com` or Vercel preview |
+| **Staging (temporary)** | Automated pre-production gate | Disposable local/CI Supabase | Local Playwright only |
+| **Hosted staging (future)** | Hosted integration and manual QA | Separate staging project or branch | Vercel Preview |
 | **Production** | Live app for real users | Production Supabase project | `committeekart.com` |
+
+The account-wide two-project Free quota is currently full. Follow
+`docs/FREE_STAGING_STRATEGY.md` until a legitimate Free slot becomes available
+or a paid environment is approved. Vercel Preview is build/UI evidence only and
+must not use production Supabase credentials.
 
 ### 7.2 Why Separate Supabase Projects?
 
@@ -627,8 +662,10 @@ CommitteeKart should maintain three environments:
 | `NEXT_PUBLIC_SUPABASE_URL` | Local/project URL | Staging project URL | Production project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Dev key | Staging key | Production key |
 
-On Vercel, use the **Environment** selector when adding variables to
-assign different values to Production, Preview, and Development.
+On Vercel, use the **Environment** selector when adding variables to assign
+different values to Production, Preview, and Development. Environment changes
+apply only to new deployments. Do not add the production Supabase URL/key to the
+Preview scope while hosted staging is unavailable.
 
 ### 7.4 Promotion Flow
 
@@ -637,9 +674,13 @@ Development (local)
     |
     | "Feels good, ready for testing"
     v
-Staging (Vercel Preview + Staging Supabase)
+Ephemeral staging (local/CI Supabase + Playwright)
     |
-    | "All tests pass, QA approved"
+    | "Automated gates pass; hosted gates remain open"
+    v
+Hosted staging (future Vercel Preview + staging Supabase)
+    |
+    | "Hosted tests pass, QA approved"
     v
 Production (Vercel Production + Production Supabase)
 ```
@@ -655,7 +696,7 @@ it touches the database schema or RLS policies.
 
 | Asset | Importance | Frequency |
 |-------|------------|-----------|
-| Supabase database (production) | Critical | Daily automatic + manual before migrations |
+| Supabase database (production) | Critical | Scheduled logical export + fresh export before migrations |
 | Environment variables | High | On every change |
 | Code (GitHub repo) | Critical | Every commit (automatic via Git) |
 | Vercel deployment configurations | Medium | On change |
@@ -663,40 +704,21 @@ it touches the database schema or RLS policies.
 
 ### 8.2 Supabase Database Backups
 
-#### Automatic Backups
+#### Managed Backups
 
-Supabase provides automatic backups depending on your plan:
-
-| Plan | Backup Frequency | Retention |
-|------|-----------------|-----------|
-| Free | Daily | 7 days |
-| Pro ($25/month) | Daily + Point-in-time recovery | 30 days |
-| Team/Enterprise | Daily + PITR + Logical backups | 30+ days |
-
-> **Recommendation:** Upgrade to Supabase Pro for production. The
-> Point-in-Time Recovery (PITR) feature lets you restore the database
-> to any second within the last 7 days, which is invaluable if a
-> bad migration corrupts data.
+The Free plan does not include downloadable managed database backups. Pro
+currently includes daily backups with seven-day retention. Point-in-Time
+Recovery is a separate paid add-on; never assume it is enabled. Reconfirm plan
+features and retention in the Supabase dashboard before relying on them.
 
 #### Manual Backups
 
 Before any migration or risky operation, take a manual backup:
 
-**Method 1: Supabase Dashboard**
-1. Go to Supabase > **Database** > **Backups**
-2. Click **"Create backup"**
-
-**Method 2: SQL Dump (via CLI)**
-```bash
-# Using pg_dump (requires connection string from Supabase settings)
-pg_dump "postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres" \
-  --no-owner --no-privileges \
-  -f backup_$(date +%Y%m%d).sql
-```
-
-**Method 3: Export via Supabase Dashboard**
-1. Go to **Table Editor**
-2. For each table, use the export option (CSV)
+Use Supabase CLI logical dumps outside the repository. Create separate role,
+schema, and data files, encrypt them, record checksums, and restore-test them
+against a disposable local database. Never commit a dump or database password.
+Table-by-table CSV is supplementary evidence, not a complete restorable backup.
 
 ### 8.3 Recovery Procedure
 
@@ -705,10 +727,10 @@ pg_dump "postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres
 1. **Stop:** Do not run more migrations
 2. **Assess:** Check what was affected (which tables, which rows)
 3. **Restore from backup:**
-   - If using PITR (Pro plan): Restore to the timestamp just before
-     the migration
-   - If using manual backup: Run the SQL dump file in reverse or
-     restore from the Supabase backup dashboard
+   - If verified PITR is enabled: restore to the timestamp immediately before
+     the migration.
+   - On Free: restore the verified logical dump into a controlled recovery
+     environment, validate it, then follow the approved recovery runbook.
 4. **Test:** Verify the app works with the restored data
 5. **Fix:** Correct the migration file and re-test on staging
 
@@ -773,6 +795,7 @@ Before going to production, verify every item:
 - [ ] `npm run lint` passes with no errors
 - [ ] `npx tsc --noEmit` passes with no type errors
 - [ ] `npm run build` succeeds
+- [ ] `npm run test:e2e` passes on a disposable local stack
 - [ ] No `console.log` statements in production code
 - [ ] No hardcoded secrets or API keys
 

@@ -19,6 +19,7 @@ import {
   markContributionPending,
 } from "@/app/(dashboard)/committees/[id]/actions";
 import { formatCurrency, getInitials } from "@/lib/utils";
+import { normalizePhoneForWhatsApp } from "@/lib/phone";
 
 export interface ContributionRowProps {
   contributionId: string;
@@ -28,6 +29,7 @@ export interface ContributionRowProps {
   amount: number;
   status: string;
   committeeName: string;
+  canManage?: boolean;
 }
 
 export default function ContributionRow({
@@ -38,6 +40,7 @@ export default function ContributionRow({
   amount,
   status,
   committeeName,
+  canManage = true,
 }: ContributionRowProps) {
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export default function ContributionRow({
    * Returns null if no phone number is available.
    */
   function getWhatsAppUrl(): string | null {
-    const cleanPhone = (memberPhone || "").replace(/[\s\-+]/g, "");
+    const cleanPhone = normalizePhoneForWhatsApp(memberPhone);
     if (!cleanPhone) return null;
 
     const message =
@@ -77,7 +80,11 @@ export default function ContributionRow({
   const whatsappUrl = getWhatsAppUrl();
 
   return (
-    <div className="rounded-lg border border-border px-4 py-3">
+    <div
+      role="group"
+      aria-label={`Contribution for ${memberName}`}
+      className="rounded-lg border border-border px-4 py-3"
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           {/* Avatar */}
@@ -92,7 +99,7 @@ export default function ContributionRow({
 
         <div className="flex items-center gap-2">
           {/* WhatsApp reminder button: only for pending with phone */}
-          {!isPaid && whatsappUrl && (
+          {canManage && !isPaid && whatsappUrl && (
             <a
               href={whatsappUrl}
               target="_blank"
@@ -113,17 +120,29 @@ export default function ContributionRow({
           )}
 
           {/* Status toggle button */}
-          <button
-            onClick={handleToggle}
-            disabled={isPending}
-            className={
-              isPaid
-                ? "rounded-full bg-success-light px-4 py-1.5 text-xs font-medium text-success transition-colors hover:bg-success hover:text-white disabled:opacity-50"
-                : "rounded-full bg-warning-light px-4 py-1.5 text-xs font-medium text-warning transition-colors hover:bg-warning hover:text-white disabled:opacity-50"
-            }
-          >
-            {isPending ? "..." : isPaid ? "Paid" : "Pending"}
-          </button>
+          {canManage ? (
+            <button
+              onClick={handleToggle}
+              disabled={isPending}
+              className={
+                isPaid
+                  ? "rounded-full bg-success-light px-4 py-1.5 text-xs font-medium text-success transition-colors hover:bg-success hover:text-white disabled:opacity-50"
+                  : "rounded-full bg-warning-light px-4 py-1.5 text-xs font-medium text-warning transition-colors hover:bg-warning hover:text-white disabled:opacity-50"
+              }
+            >
+              {isPending ? "..." : isPaid ? "Paid" : "Pending"}
+            </button>
+          ) : (
+            <span
+              className={
+                isPaid
+                  ? "rounded-full bg-success-light px-4 py-1.5 text-xs font-medium text-success"
+                  : "rounded-full bg-warning-light px-4 py-1.5 text-xs font-medium capitalize text-warning"
+              }
+            >
+              {status}
+            </span>
+          )}
         </div>
       </div>
 

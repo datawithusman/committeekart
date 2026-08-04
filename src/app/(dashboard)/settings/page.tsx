@@ -44,12 +44,12 @@ export default async function SettingsPage({
         {/* Error or success message */}
         {params.error && (
           <div className="mb-6 rounded-lg bg-danger-light px-4 py-3 text-sm text-danger">
-            {decodeURIComponent(params.error)}
+            {params.error}
           </div>
         )}
         {params.success && (
           <div className="mb-6 rounded-lg bg-success-light px-4 py-3 text-sm text-success">
-            {decodeURIComponent(params.success)}
+            {params.success}
           </div>
         )}
 
@@ -85,6 +85,7 @@ export default async function SettingsPage({
                 name="fullName"
                 type="text"
                 required
+                maxLength={100}
                 defaultValue={profile?.full_name || ""}
                 placeholder="Aapka naam"
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -100,6 +101,7 @@ export default async function SettingsPage({
                 id="phone"
                 name="phone"
                 type="tel"
+                maxLength={20}
                 defaultValue={profile?.phone || ""}
                 placeholder="03001234567"
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"

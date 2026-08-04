@@ -9,7 +9,7 @@
  * - Edge cases (empty, single member)
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { generateDrawSchedule } from "../draw-schedule";
 
 describe("generateDrawSchedule", () => {
@@ -56,23 +56,26 @@ describe("generateDrawSchedule", () => {
     });
 
     it("should produce different orders across multiple runs (randomness)", () => {
-      // Run the lottery 10 times and collect results.
-      const results: string[] = [];
-      for (let i = 0; i < 10; i++) {
-        const schedule = generateDrawSchedule({
+      const random = vi.spyOn(Math, "random");
+      try {
+        random.mockReturnValue(0);
+        const firstOrder = generateDrawSchedule({
           memberIds,
           durationMonths: 5,
           drawType: "lottery",
-        });
-        // Record who gets month 0 (first pot).
-        results.push(schedule[0].memberId);
-      }
+        }).map((entry) => entry.memberId);
 
-      // With 5 members, getting the same first member 10 times in a row
-      // is astronomically unlikely (1 in 5^9). So there should be at least
-      // 2 different values.
-      const uniqueResults = new Set(results);
-      expect(uniqueResults.size).toBeGreaterThan(1);
+        random.mockReturnValue(0.999999);
+        const secondOrder = generateDrawSchedule({
+          memberIds,
+          durationMonths: 5,
+          drawType: "lottery",
+        }).map((entry) => entry.memberId);
+
+        expect(firstOrder).not.toEqual(secondOrder);
+      } finally {
+        random.mockRestore();
+      }
     });
   });
 

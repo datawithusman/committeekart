@@ -1,213 +1,155 @@
 # CommitteeKart
 
-> A digital committee (ROSCA) tracker for South Asian savings circles.
-> Built on the "Track, Don't Hold" principle.
+CommitteeKart is a digital committee (ROSCA) tracker for Pakistan. Organizers
+record members, monthly contributions, and draw schedules while members receive
+a transparent read-only view of their own payments and committee progress.
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)](https://www.typescriptlang.org/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-green)](https://supabase.com/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+> Track, don't hold: CommitteeKart does not receive, store, or transfer committee
+> funds. Cash, bank, JazzCash, and Easypaisa payments happen outside the app.
 
----
+## Release status
 
-## What is CommitteeKart?
+**Private-beta foundation; not approved for public launch yet.**
 
-In South Asia, "committees" (also called ROSCAs, chit funds, or savings
-circles) are a popular informal way to save money. A group of people
-contribute a fixed amount monthly, and one member receives the total
-"pot" each month in rotation.
+The web application is already connected to GitHub, Vercel, and Supabase. Core
+organizer and member flows exist, but public launch remains gated by staging
+verification, password recovery, broader attacker/RLS coverage, operations,
+legal review, PWA completion, and real Pakistan-market beta feedback. See
+[Launch Readiness](docs/LAUNCH_READINESS.md) for the release source of truth.
 
-**The problem:** Most committees are managed via WhatsApp messages and
-Excel sheets. This leads to disputes, forgotten payments, and confusion
-about whose turn it is.
+## Implemented
 
-**The solution:** CommitteeKart tracks everything digitally:
-contributions, draw schedules, and member transparency. No more arguments.
+- Supabase email/password authentication and protected routes
+- Atomic committee creation with database-enforced schedule invariants
+- Lottery and fixed draw schedules (auction is not launch-ready)
+- Contribution tracking with organizer-only mutations
+- Member invitations, profile claiming, and joined-committee dashboard
+- Role-safe committee page: organizer controls vs member read-only data
+- Safe member add/remove before financial activity starts
+- WhatsApp reminders with Pakistan phone normalization
+- Organizer-only, spreadsheet-safe CSV export
+- Profile settings, dark mode, responsive UI, manifest, and Vercel deployment
+- Security response headers and Supabase RLS/privilege controls
+- 71 Vitest tests and a transactional PostgreSQL integration test
+- Playwright launch journeys on desktop/mobile Chromium with GitHub Actions CI
 
-### Why "Track, Don't Hold"?
-
-CommitteeKart **never touches your money**. There is no payment gateway.
-Organizers collect money however they prefer (cash, JazzCash, EasyPaisa,
-bank transfer) and the app records it for transparency.
-
-This means:
-- No financial regulation needed
-- Users keep full control of their money
-- The app is a "source of truth", not a bank
-
----
-
-## Features (Planned)
-
-### Phase 1: Foundation
-- User authentication (email/password)
-- Database schema for committees, members, contributions, draws
-
-### Phase 2: Core Features
-- Create and manage committees
-- Add members (name + phone, no signup required)
-- Track monthly contributions (paid, pending, late)
-- Auto generate draw schedules (lottery, fixed, auction)
-- Organizer dashboard with stats
-- Member transparency view
-
-### Phase 3: Polish and Deploy
-- Member invite links
-- WhatsApp reminders
-- Reports and CSV export
-- Progressive Web App (installable)
-- Deploy to Vercel
-
----
-
-## Tech Stack
+## Technology
 
 | Layer | Technology |
-|-------|-----------|
-| Framework | Next.js 16 (App Router) |
-| Language | TypeScript |
-| Database | Supabase (PostgreSQL) |
-| Styling | Tailwind CSS v4 |
+|---|---|
+| Web | Next.js 16.3 App Router, React 19, TypeScript |
+| UI | Tailwind CSS 4 |
+| Data/Auth | Supabase PostgreSQL, Auth, RLS, RPCs |
 | Hosting | Vercel |
-| Auth | Supabase Auth |
+| Tests | Vitest, local Supabase/PostgreSQL, Playwright |
 
----
-
-## Quick Start
+## Local development
 
 ### Prerequisites
-- Node.js 18+ (built with Node 24)
-- npm 10+
-- A free [Supabase](https://supabase.com) account
 
-### Installation
+- Node.js 24.x (matches Vercel and GitHub Actions)
+- npm
+- Docker Desktop for local database and browser-flow verification
 
-1. Clone the repository:
+### Web app
+
 ```bash
 git clone https://github.com/datawithusman/committeekart.git
 cd committeekart
+npm ci
 ```
 
-2. Install dependencies:
-```bash
-npm install
-```
+Copy `.env.local.example` to `.env.local` and provide a Supabase project URL and
+publishable key. Never commit `.env.local`, service-role keys, access tokens, or
+real customer data.
 
-3. Set up environment variables:
-```bash
-cp .env.local.example .env.local
-```
-Open `.env.local` and add your Supabase URL and publishable key.
-
-4. Set up the database:
-   - Go to your Supabase project SQL Editor
-   - Copy and run `supabase/migrations/0001_initial_schema.sql`
-
-5. Start the development server:
 ```bash
 npm run dev
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000)
+Open `http://localhost:3000`.
 
----
+### Database
 
-## Project Structure
+All migration files in `supabase/migrations/` are required and must be applied in
+filename order. Do not run only `0001` against a new project.
 
+For a disposable local Supabase database:
+
+```bash
+npx supabase start
+npx supabase db reset
 ```
+
+For a linked non-production project, review the migration diff before running:
+
+```bash
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push --dry-run
+npx supabase db push
+```
+
+Production rollout requires a backup, staging migration/test run, approval, and
+the migration-before-web sequence in the
+[Deployment Guide](docs/DEPLOYMENT_GUIDE.md).
+While the account's two Free Supabase project slots are occupied, follow the
+[zero-cost staging strategy](docs/FREE_STAGING_STRATEGY.md); Vercel Preview must
+not be connected to production data.
+
+## Verification
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The database regression script is `supabase/tests/0013_launch_hardening_foundation.test.sql`.
+`npm run test:e2e` starts a disposable minimal Supabase stack, applies all
+migrations, runs that transactional database test, builds the production app,
+and runs Playwright in desktop and Pixel 7 Chromium projects. It stops and
+removes its stack in a `finally` cleanup. To protect developer data, the command
+refuses to run if the repository's local Supabase stack is already active.
+
+## Repository map
+
+```text
 committeekart/
-├── docs/                        # Project documentation
-│   ├── PROGRESS.md              # Progress tracker (what is done, what is next)
-│   ├── ARCHITECTURE.md          # System design and data model
-│   ├── DECISIONS.md             # Technical decision records
-│   └── linkedin-posts/          # LinkedIn post drafts per phase
-├── src/
-│   ├── app/                     # Next.js App Router pages
-│   │   ├── (auth)/              # Login and signup pages
-│   │   ├── (dashboard)/         # Protected routes
-│   │   ├── layout.tsx           # Root layout
-│   │   └── page.tsx             # Landing page
-│   ├── components/              # Reusable UI components
-│   ├── lib/
-│   │   ├── supabase/            # Supabase clients (browser + server)
-│   │   ├── types.ts             # TypeScript type definitions
-│   │   └── utils.ts             # Helper functions
-│   └── middleware.ts            # Auth route protection
-├── supabase/
-│   ├── migrations/              # SQL schema migrations
-│   └── seed.sql                 # Test data template
-├── .env.local.example           # Environment variable template
-└── package.json
+|-- docs/                  Product, architecture, test, and operations docs
+|-- e2e/                   Playwright page objects and launch journeys
+|-- specs/                 Change-specific requirements and design records
+|-- src/app/               Next.js routes, Server Components, and actions
+|-- src/components/        Shared and feature UI components
+|-- src/lib/               Domain helpers, Supabase clients, and unit tests
+|-- supabase/migrations/   Ordered production database migrations
+|-- supabase/tests/        PostgreSQL integration tests
+|-- scripts/               Protected local test orchestration
+|-- playwright.config.ts   Desktop/mobile browser test configuration
+|-- proxy.ts               Session refresh and route protection
+`-- .github/workflows/     Pull-request quality checks
 ```
-
----
 
 ## Documentation
 
-This project includes comprehensive, production-quality documentation.
+- [Launch Readiness](docs/LAUNCH_READINESS.md) — public-launch gates and evidence
+- [Progress](docs/PROGRESS.md) — current implementation state and next priorities
+- [Architecture](docs/ARCHITECTURE.md) — system design and security boundaries
+- [Database Design](docs/DATABASE_DESIGN.md) — schema, RLS, RPCs, and invariants
+- [API Documentation](docs/API_DOCUMENTATION.md) — Server Actions and data access
+- [Test Plan](docs/TEST_PLAN.md) — automated/manual coverage and remaining gaps
+- [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) — safe environment promotion
+- [Foundation Design](specs/launch_hardening_foundation_design.md) — current change
 
-### Planning and Requirements
-| Document | Description |
-|----------|-------------|
-| [Project Proposal](docs/PROJECT_PROPOSAL.md) | Idea, problem statement, target users, market analysis, monetization |
-| [SRS (Requirements)](docs/SRS.md) | Functional and non-functional requirements specification |
-| [User Stories](docs/USER_STORIES.md) | User stories organized by role and phase |
-| [Use Case Diagram](docs/USE_CASE_DIAGRAM.md) | Actors, use cases, and system interactions |
+## Contribution and release discipline
 
-### Design
-| Document | Description |
-|----------|-------------|
-| [Flowcharts](docs/FLOWCHARTS.md) | Activity diagrams for all user flows |
-| [Wireframes](docs/WIREFRAMES.md) | ASCII wireframes for every screen |
-| [Database Design](docs/DATABASE_DESIGN.md) | ERD, table schemas, indexes, RLS policies |
-| [Architecture](docs/ARCHITECTURE.md) | System design, data flow, security, scalability |
-
-### Technical Reference
-| Document | Description |
-|----------|-------------|
-| [API Documentation](docs/API_DOCUMENTATION.md) | Server actions, Supabase queries, data access patterns |
-| [Technical Decisions](docs/DECISIONS.md) | Architecture Decision Records (why each choice was made) |
-
-### Operations
-| Document | Description |
-|----------|-------------|
-| [Test Plan](docs/TEST_PLAN.md) | Test strategy, 60+ test cases, known issues |
-| [User Manual](docs/USER_MANUAL.md) | End-user guide (English + Roman Urdu) |
-| [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) | Vercel, Google Play, App Store deployment steps |
-| [Progress Tracker](docs/PROGRESS.md) | Current status, what is done, what is next |
-
----
-
-## Contributing
-
-This is currently a solo project. If you would like to contribute:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes using conventional commits (`feat:`, `fix:`, `docs:`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Commit Convention
-
-We use [Conventional Commits](https://www.conventionalcommits.org/):
-- `feat:` new feature
-- `fix:` bug fix
-- `docs:` documentation only
-- `chore:` maintenance tasks
-- `refactor:` code restructuring
-
----
+Use a feature branch and pull request. Conventional commit prefixes are used:
+`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, and `chore:`. A passing build does
+not authorize production deployment; database, security, QA, and product gates
+must also have recorded evidence.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
-
----
-
-## Acknowledgments
-
-- The millions of South Asian families who run committees every month
-- [Supabase](https://supabase.com) for the excellent backend platform
-- [Next.js](https://nextjs.org) team for the framework
+MIT. See [LICENSE](LICENSE).

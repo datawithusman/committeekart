@@ -120,8 +120,8 @@ function CommitteeForm() {
                     name="durationMonths"
                     type="number"
                     required
-                    min="1"
-                    max="60"
+                    min="2"
+                    max="50"
                     placeholder="10"
                     className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
@@ -182,15 +182,19 @@ function CommitteeForm() {
               {Array.from({ length: memberCount }).map((_, index) => (
                 <div key={index} className="flex flex-col gap-3 sm:flex-row">
                   <input
+                    id={`member-name-${index}`}
                     name={`member_${index}`}
                     type="text"
                     required
+                    aria-label={`Member ${index + 2} ka naam`}
                     placeholder={`Member ${index + 2} ka naam`}
                     className="flex-1 rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                   <input
+                    id={`member-phone-${index}`}
                     name={`member_phone_${index}`}
                     type="tel"
+                    aria-label={`Member ${index + 2} ka phone`}
                     placeholder="Phone (optional)"
                     className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:w-40"
                   />

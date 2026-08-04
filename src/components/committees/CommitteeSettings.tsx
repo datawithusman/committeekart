@@ -53,7 +53,7 @@ export default function CommitteeSettings({
   function handleDelete() {
     if (deleteConfirmText !== "DELETE") return;
     startDelete(async () => {
-      const result = await deleteCommittee(committeeId);
+      const result = await deleteCommittee(committeeId, deleteConfirmText);
       if (!result.success) {
         setErrorMsg(result.error || "Delete failed");
         setShowDeleteConfirm(false);

@@ -35,14 +35,14 @@ export default async function LoginPage({
           {/* Error message */}
           {params.error && (
             <div className="mb-4 rounded-lg bg-danger-light px-4 py-3 text-sm text-danger">
-              {decodeURIComponent(params.error)}
+              {params.error}
             </div>
           )}
 
           {/* Success message (e.g. after signup) */}
           {params.message && (
             <div className="mb-4 rounded-lg bg-success-light px-4 py-3 text-sm text-success">
-              {decodeURIComponent(params.message)}
+              {params.message}
             </div>
           )}
 

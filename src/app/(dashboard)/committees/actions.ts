@@ -4,15 +4,9 @@
  *
  * Flow:
  * 1. Validate form data (thorough server-side checks)
- * 2. Insert committee row
- * 3. Insert member rows (including the organizer as a member)
- * 4. Generate draw schedule and insert draw rows
- * 5. Create contribution rows for ALL months (not just month 0)
- * 6. Redirect to committee detail page
- *
- * Note: Creation is not wrapped in a DB transaction yet (Supabase client
- * limitation). If a step fails, the committee row is deleted via cascade
- * cleanup to avoid orphaned partial data.
+ * 2. Generate a complete draw-order permutation
+ * 3. Call create_committee_atomic so every database write is transactional
+ * 4. Redirect to the committee detail page
  */
 
 "use server";
@@ -21,11 +15,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { generateDrawSchedule } from "@/lib/draw-schedule";
-import { addMonths } from "@/lib/utils";
+import { isValidIsoDate } from "@/lib/dates";
 
 /** Allowed draw type values from the database enum. */
 const VALID_DRAW_TYPES = ["lottery", "fixed", "auction"] as const;
 type ValidDrawType = (typeof VALID_DRAW_TYPES)[number];
+
+interface CreateCommitteeRpcResult {
+  committee_id: string | null;
+  error_msg: string | null;
+}
 
 /** Safely parse and validate a draw type string. */
 function parseDrawType(value: string): ValidDrawType | null {
@@ -72,14 +71,18 @@ export async function createCommittee(formData: FormData) {
   const description = (formData.get("description") as string)?.trim() || null;
 
   const monthlyAmountRaw = formData.get("monthlyAmount") as string;
-  const monthlyAmount = parseFloat(monthlyAmountRaw);
+  const monthlyAmount = Number(monthlyAmountRaw);
   const monthlyAmountIsValid =
-    !Number.isNaN(monthlyAmount) && monthlyAmount >= 100;
+    Number.isFinite(monthlyAmount) &&
+    monthlyAmount >= 100 &&
+    monthlyAmount <= 9999999999.99;
 
   const durationRaw = formData.get("durationMonths") as string;
-  const durationMonths = parseInt(durationRaw, 10);
+  const durationMonths = Number(durationRaw);
   const durationIsValid =
-    !Number.isNaN(durationMonths) && durationMonths >= 1 && durationMonths <= 60;
+    Number.isInteger(durationMonths) &&
+    durationMonths >= 2 &&
+    durationMonths <= 50;
 
   const drawTypeRaw = (formData.get("drawType") as string) || "";
   const drawType = parseDrawType(drawTypeRaw);
@@ -117,14 +120,14 @@ export async function createCommittee(formData: FormData) {
   }
 
   if (!durationIsValid) {
-    redirectToError("Duration 1 se 60 months ke beech hona chahiye.");
+    redirectToError("Duration 2 se 50 months ke beech hona chahiye.");
   }
 
   if (!drawType) {
     redirectToError("Draw type sahi nahi hai. Lottery, Fixed, ya Auction chunein.");
   }
 
-  if (!startDate || Number.isNaN(new Date(startDate).getTime())) {
+  if (!isValidIsoDate(startDate)) {
     redirectToError("Start date sahi nahi hai.");
   }
 
@@ -146,138 +149,49 @@ export async function createCommittee(formData: FormData) {
     if (entry.name.length > 100) {
       redirectToError("Member ka naam 100 characters se lamba nahi ho sakta.");
     }
-  }
-
-  // ---- 1. Insert the committee ----
-  const { data: committee, error: committeeError } = await supabase
-    .from("committees")
-    .insert({
-      organizer_id: user.id,
-      name,
-      description,
-      monthly_amount: monthlyAmount,
-      member_count: totalMemberCount,
-      duration_months: durationMonths,
-      draw_type: drawType,
-      start_date: startDate,
-      status: "active",
-    })
-    .select()
-    .single();
-
-  if (committeeError || !committee) {
-    console.error("Committee insert error:", committeeError);
-    redirectToError("Committee banane mein masla ho gaya. Dobara koshish karein.");
-  }
-
-  // ---- 2. Insert members ----
-  // Get organizer's profile name.
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user.id)
-    .single();
-
-  const organizerName = profile?.full_name || user.email || "Organizer";
-
-  const membersToInsert = [
-    {
-      committee_id: committee.id,
-      user_id: user.id,
-      name: organizerName,
-      phone: null,
-      invite_token: crypto.randomUUID(),
-    },
-    ...memberEntries.map((entry) => ({
-      committee_id: committee.id,
-      user_id: null,
-      name: entry.name,
-      phone: entry.phone || null,
-      invite_token: crypto.randomUUID(),
-    })),
-  ];
-
-  const { data: insertedMembers, error: membersError } = await supabase
-    .from("members")
-    .insert(membersToInsert)
-    .select();
-
-  if (membersError || !insertedMembers) {
-    console.error("Members insert error:", membersError);
-    // Cleanup: delete the committee (cascades to members/draws/contributions).
-    await supabase.from("committees").delete().eq("id", committee.id);
-    redirectToError("Members add karne mein masla ho gaya.");
-  }
-
-  // ---- 3. Generate draw schedule and insert draw rows ----
-  const memberIds = insertedMembers.map((m) => m.id);
-  const schedule = generateDrawSchedule({
-    memberIds,
-    durationMonths,
-    drawType,
-  });
-
-  // Update each member's draw_month_index and insert the draw row.
-  // Build batch arrays for efficiency.
-  const drawsToInsert = schedule.map((entry) => ({
-    committee_id: committee.id,
-    month_index: entry.monthIndex,
-    member_id: entry.memberId,
-    amount: monthlyAmount * totalMemberCount,
-    status: "scheduled" as const,
-  }));
-
-  const { error: drawsError } = await supabase.from("draws").insert(drawsToInsert);
-
-  if (drawsError) {
-    console.error("Draws insert error:", drawsError);
-    await supabase.from("committees").delete().eq("id", committee.id);
-    redirectToError("Draw schedule banane mein masla ho gaya.");
-  }
-
-  // Update members' draw_month_index values.
-  for (const entry of schedule) {
-    await supabase
-      .from("members")
-      .update({ draw_month_index: entry.monthIndex })
-      .eq("id", entry.memberId);
-  }
-
-  // ---- 4. Create contribution rows for ALL months ----
-  // Each member owes a payment every month for the full duration.
-  const startDateObj = new Date(startDate);
-  const contributionsToInsert: {
-    committee_id: string;
-    member_id: string;
-    month_index: number;
-    due_date: string;
-    amount: number;
-    status: "pending";
-  }[] = [];
-
-  for (let month = 0; month < durationMonths; month++) {
-    for (const member of insertedMembers) {
-      contributionsToInsert.push({
-        committee_id: committee.id,
-        member_id: member.id,
-        month_index: month,
-        due_date: addMonths(startDateObj, month).toISOString().split("T")[0],
-        amount: monthlyAmount,
-        status: "pending",
-      });
+    if (entry.phone.length > 20) {
+      redirectToError("Member ka phone number 20 characters se lamba nahi ho sakta.");
     }
   }
 
-  const { error: contributionsError } = await supabase
-    .from("contributions")
-    .insert(contributionsToInsert);
+  if (description && description.length > 1000) {
+    redirectToError("Description 1000 characters se lambi nahi ho sakti.");
+  }
 
-  if (contributionsError) {
-    console.error("Contributions insert error:", contributionsError);
-    await supabase.from("committees").delete().eq("id", committee.id);
-    redirectToError("Contributions setup mein masla ho gaya.");
+  // The database creates member UUIDs. The application only needs to pass a
+  // permutation of member positions (0 is the organizer, 1+ are form members).
+  const memberPositions = Array.from(
+    { length: totalMemberCount },
+    (_, index) => String(index)
+  );
+  const schedule = generateDrawSchedule({
+    memberIds: memberPositions,
+    durationMonths,
+    drawType,
+  });
+  const drawOrder = schedule.map((entry) => Number(entry.memberId));
+
+  const { data: rawResult, error: rpcError } = await supabase
+    .rpc("create_committee_atomic", {
+      p_name: name,
+      p_description: description,
+      p_monthly_amount: monthlyAmount,
+      p_duration_months: durationMonths,
+      p_draw_type: drawType,
+      p_start_date: startDate,
+      p_external_members: memberEntries,
+      p_draw_order: drawOrder,
+    })
+    .single();
+
+  const result = rawResult as unknown as CreateCommitteeRpcResult | null;
+  if (rpcError || !result?.committee_id || result.error_msg) {
+    console.error("Atomic committee creation failed:", rpcError?.code || "validation");
+    redirectToError(
+      result?.error_msg || "Committee banane mein masla ho gaya. Dobara koshish karein."
+    );
   }
 
   revalidatePath("/dashboard");
-  redirect(`/committees/${committee.id}`);
+  redirect(`/committees/${result.committee_id}`);
 }

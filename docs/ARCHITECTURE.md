@@ -44,6 +44,18 @@ confusion about whose turn it is.
 contributions, draw schedules, and member transparency. No more
 arguments.
 
+### Current launch-hardening baseline (migrations 0013-0014)
+
+The authoritative write boundary for committee creation is now PostgreSQL RPC
+`create_committee_atomic`, not a sequence of client-side inserts. Roster changes
+also run in row-locked RPCs and are rejected once financial/draw activity begins.
+Organizer pages may read full management records; member pages use explicit safe
+DTO RPCs for the roster and aggregate progress, plus RLS-filtered access to only
+the signed-in member's contribution rows. Migration `0014` keeps invite claiming
+deployable as a forward-only fix by qualifying PL/pgSQL column references that
+collide with output-variable names. This is the current behavior even where older
+historical examples later in this document describe the original MVP.
+
 ---
 
 ## 2. Tech Stack
@@ -59,12 +71,14 @@ arguments.
 | Auth | Supabase Auth (email/password) | Built into Supabase, no separate service |
 
 **Runtime versions (from package.json):**
-- Next.js: 16.2.10
+- Next.js: 16.3.0
 - React: 19.2.4
 - @supabase/ssr: ^0.12.0
 - @supabase/supabase-js: ^2.110.2
 - Tailwind CSS: ^4
 - TypeScript: ^5
+- Playwright: 1.62.1
+- Supabase CLI: 2.111.0
 
 ---
 
@@ -403,37 +417,28 @@ createCommittee (Server Action)
     +-- 2. Validate all fields:
     |       - name: 1-100 chars
     |       - amount: >= 100
-    |       - duration: 1-60
+    |       - description: <= 1000 chars
+    |       - duration/member count: 2-50 and equal
     |       - drawType: lottery|fixed|auction
-    |       - duration === memberCount (ROSCA rule)
-    |       - at least 2 members
+    |       - member name <= 100; phone <= 20
     |       (if invalid -> redirect with error message)
     |
-    +-- 3. Insert committee row
-    |       (if fails -> redirect with error)
-    |
-    +-- 4. Insert member rows
-    |       - Organizer (with user_id) as member 1
-    |       - Added members (user_id = null)
-    |       (if fails -> delete committee, redirect)
-    |
-    +-- 5. Generate draw schedule (generateDrawSchedule)
+    +-- 3. Generate a complete member-position permutation
     |       - lottery: Fisher-Yates shuffle
     |       - fixed: insertion order
     |       - auction: placeholder order
-    |       Insert draw rows (one per month)
-    |       Update members.draw_month_index
-    |       (if fails -> delete committee, redirect)
     |
-    +-- 6. Create contribution rows for ALL months
-    |       - members * duration rows
-    |       - all status = "pending"
-    |       - due_date = startDate + monthIndex
-    |       (if fails -> delete committee, redirect)
+    +-- 4. Call create_committee_atomic(...) RPC
+    |       +-- validate auth/input/permutation again in PostgreSQL
+    |       +-- insert committee, organizer, and external members
+    |       +-- insert one draw per member and set draw indexes
+    |       +-- insert members * duration pending contributions
+    |       +-- clamp month-end due dates to valid calendar dates
+    |       +-- commit all records together or roll everything back
     |
-    +-- 7. revalidatePath("/dashboard")
+    +-- 5. revalidatePath("/dashboard")
     |
-    +-- 8. redirect to /committees/[id]
+    +-- 6. redirect to /committees/[id]
 ```
 
 ### 7.2 Contribution Tracking Flow
@@ -518,8 +523,11 @@ Layer 3: Server Action ownership verification
 Layer 4: Supabase Row Level Security (RLS)
     |       (database-enforced, cannot be bypassed by client)
     |
-Layer 5: PostgreSQL constraints (CHECK, UNIQUE, NOT NULL)
-            (data integrity at the database level)
+Layer 5: Restricted SECURITY DEFINER RPCs
+    |       (auth/role checks, row locks, safe DTOs, atomic writes)
+    |
+Layer 6: PostgreSQL constraints and invariant checks
+            (CHECK, UNIQUE, NOT NULL, complete schedule validation)
 ```
 
 ### 8.2 Row Level Security (RLS) Details
@@ -576,7 +584,7 @@ Draws Table
     |       USING (organizer check OR member check)
 ```
 
-#### The RLS Recursion Fix (Migration 0002)
+#### The RLS Recursion Fix (Migrations 0002 and 0005)
 
 The initial schema had an infinite recursion bug:
 - The "Members can view their committees" policy on the `committees`
@@ -584,12 +592,17 @@ The initial schema had an infinite recursion bug:
 - The `members` table policies queried the `committees` table
 - This created a circular reference that PostgreSQL rejected
 
-**Fix (in migration 0002):**
+**Final approach (migration 0005):**
 - Dropped the cross-referencing policy on `committees`
-- Simplified all policies to reference `committees.organizer_id`
-  (which does NOT reference back to members)
-- Member access is now handled through the draws and contributions
-  policies, not through a committees-level policy
+- Added the recursion-safe `is_committee_member` SECURITY DEFINER helper
+- Kept organizer policies based directly on `committees.organizer_id`
+- Migration `0013` explicitly grants authenticated table operations while RLS
+  remains the row boundary and restricts RPC execution by role
+
+For the committee page, a member roster is returned by
+`get_committee_member_roster` with only ID, name, draw index, and organizer flag.
+`get_committee_progress` returns aggregate counts/amounts. Neither RPC returns
+phones, invite tokens, payment methods, or notes.
 
 ### 8.3 Auth Session Management
 

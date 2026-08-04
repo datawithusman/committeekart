@@ -139,6 +139,11 @@ export default function ManageMembers({
             Manage Members
           </h3>
 
+          <p className="mb-4 text-sm text-muted">
+            Roster sirf pehli payment ya completed draw se pehle change ho sakta
+            hai. Is ke baad financial history lock rahegi.
+          </p>
+
           {/* Messages */}
           {errorMsg && (
             <div className="mb-4 rounded-lg bg-danger-light px-4 py-3 text-sm text-danger">
@@ -159,15 +164,19 @@ export default function ManageMembers({
             <form onSubmit={handleAdd} className="flex flex-col gap-3 sm:flex-row">
               <input
                 type="text"
+                aria-label="Naya member ka naam"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
+                maxLength={100}
                 placeholder="Member ka naam"
                 className="flex-1 rounded-lg border border-border bg-background px-4 py-2 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
               <input
                 type="tel"
+                aria-label="Naya member ka phone"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
+                maxLength={20}
                 placeholder="Phone (optional)"
                 className="w-full rounded-lg border border-border bg-background px-4 py-2 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:w-40"
               />

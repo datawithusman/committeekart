@@ -11,6 +11,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { CommitteeStatus } from "@/lib/types";
+import { validateUuid } from "@/lib/validation";
 
 /** Result type for client-side feedback. */
 export interface CommitteeActionResult {
@@ -26,6 +27,10 @@ export async function updateCommittee(
   committeeId: string,
   formData: FormData
 ): Promise<CommitteeActionResult> {
+  if (!validateUuid(committeeId)) {
+    return { success: false, error: "Invalid committee" };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const {
@@ -56,6 +61,10 @@ export async function updateCommittee(
     return { success: false, error: "Naam 1 se 100 characters ke beech hona chahiye." };
   }
 
+  if (description && description.length > 1000) {
+    return { success: false, error: "Description 1000 characters se lambi nahi ho sakti." };
+  }
+
   const validStatuses = ["draft", "active", "completed", "cancelled"];
   if (!validStatuses.includes(status)) {
     return { success: false, error: "Invalid status" };
@@ -81,8 +90,13 @@ export async function updateCommittee(
  * Only the organizer can do this. Irreversible.
  */
 export async function deleteCommittee(
-  committeeId: string
+  committeeId: string,
+  confirmation: string
 ): Promise<CommitteeActionResult> {
+  if (!validateUuid(committeeId) || confirmation !== "DELETE") {
+    return { success: false, error: "Delete confirmation sahi nahi hai." };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const {

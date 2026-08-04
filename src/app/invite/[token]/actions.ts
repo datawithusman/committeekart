@@ -13,6 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { validateUuid } from "@/lib/validation";
 
 /** Shape of the claim_member_profile RPC result. */
 interface ClaimResult {
@@ -28,11 +29,15 @@ export async function claimMembership(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect("/login");
+  const token = String(formData.get("token") || "");
+
+  if (!validateUuid(token)) {
+    redirect("/?error=" + encodeURIComponent("Invite token sahi nahi hai."));
   }
 
-  const token = formData.get("token") as string;
+  if (!user) {
+    redirect(`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`);
+  }
 
   // Call the SECURITY DEFINER function to claim the profile.
   const { data, error } = await supabase

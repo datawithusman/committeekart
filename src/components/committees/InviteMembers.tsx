@@ -108,6 +108,7 @@ export default function InviteMembers({ members, origin }: InviteMembersProps) {
                 <div className="flex gap-2">
                   {/* Copy link */}
                   <button
+                    aria-label={`Copy invite for ${member.name}`}
                     onClick={() =>
                       member.inviteToken &&
                       copyLink(member.id, member.inviteToken)
@@ -121,6 +122,7 @@ export default function InviteMembers({ members, origin }: InviteMembersProps) {
                   {member.inviteToken && (
                     <a
                       href={getWhatsAppUrl(member.name, member.inviteToken)}
+                      aria-label={`WhatsApp invite for ${member.name}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-lg bg-success px-3 py-1.5 text-xs font-medium text-white hover:bg-success/90"
