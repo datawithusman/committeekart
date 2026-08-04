@@ -47,7 +47,7 @@ legal review, PWA completion, and real Pakistan-market beta feedback. See
 
 ### Prerequisites
 
-- Node.js 20 or newer
+- Node.js 24.x (matches Vercel and GitHub Actions)
 - npm
 - Docker Desktop for local database and browser-flow verification
 
@@ -92,6 +92,9 @@ npx supabase db push
 Production rollout requires a backup, staging migration/test run, approval, and
 the migration-before-web sequence in the
 [Deployment Guide](docs/DEPLOYMENT_GUIDE.md).
+While the account's two Free Supabase project slots are occupied, follow the
+[zero-cost staging strategy](docs/FREE_STAGING_STRATEGY.md); Vercel Preview must
+not be connected to production data.
 
 ## Verification
 

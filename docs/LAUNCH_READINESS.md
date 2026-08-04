@@ -73,6 +73,8 @@ production operations, legal review, and real-user validation remain open.
 - [ ] Production backup and restore are tested.
 - [ ] Error monitoring and product analytics are configured with privacy controls.
 - [ ] Uptime checks and incident contacts are configured.
+- [ ] Free-plan inactivity pausing risk is removed or explicitly accepted for the
+      approved private-beta scope; public-launch availability is reviewed again.
 - [ ] Vercel preview and production environment variables are verified.
 - [ ] Rollback and incident-response runbooks are tested.
 - [ ] PWA icons, service worker strategy, and install behavior are verified.
@@ -135,6 +137,9 @@ production operations, legal review, and real-user validation remain open.
 - 2026-08-04 reconciliation evidence: production-like migration fixture, database
   lint, lifecycle SQL integration, production build, and desktop/mobile Playwright
   all pass locally; ESLint, TypeScript, and 71/71 Vitest assertions also pass
+- 2026-08-05 staging decision: remain on Free; both account-wide active project
+  slots are occupied, so `docs/FREE_STAGING_STRATEGY.md` defines the disposable
+  local/CI gate and keeps hosted staging and Vercel Preview data QA open
 
 These files are implementation evidence, not production approval. Gate checkboxes
 remain open until their staging/production or product/legal evidence is attached

@@ -197,6 +197,13 @@ Verified locally on 2026-08-04:
 No isolated hosted staging environment exists. The current organization already
 contains two active projects and has no Supabase branches.
 
+**Owner decision recorded 2026-08-05:** remain on the Free plan until real users
+arrive. Supabase currently grants two active Free projects across all
+organizations where the account is an Owner or Administrator, and both slots are
+occupied. Creating another organization does not create another eligible slot.
+The temporary release policy is therefore the disposable local/CI Supabase gate
+documented in `docs/FREE_STAGING_STRATEGY.md`.
+
 Recommended option:
 
 1. Upgrade the organization to Supabase Pro.
@@ -209,14 +216,15 @@ Supabase documents a USD 25 Pro plan plus usage-based branch compute. Preview
 branch Micro compute currently starts at USD 0.01344 per hour. Confirm current
 pricing in the dashboard before enabling billing.
 
-Lower-cost fallback:
+Free hosted fallback, when a legitimate slot becomes available:
 
 1. Create a separate staging project in another eligible organization.
 2. Match the Mumbai region and Auth configuration manually.
 3. Never reuse the unrelated project as staging.
 
-The owner must approve the billing/new-organization choice before a hosted
-staging environment is created.
+The unrelated active project must never be reused or paused for CommitteeKart
+without separate explicit owner authorization and that project's own backup and
+dependency review.
 
 ## Production rollout runbook - not yet authorized
 
@@ -280,9 +288,8 @@ prefer a reviewed forward fix; full data rollback requires the verified backup.
 
 ## Owner actions before staging
 
-1. Revoke the older duplicate Supabase CLI access token and retain only the newest
-   token created for this workstation.
-2. Choose Pro Branching or a separate staging project/organization.
+1. Older duplicate Supabase CLI access token revoked on 2026-08-05.
+2. Free-plan decision recorded; hosted staging awaits an available Free slot.
 3. Select a production SMTP provider and sender domain.
 4. Select CAPTCHA provider credentials, preferably Cloudflare Turnstile.
 5. Decide the final production domain before Auth confirmation templates are

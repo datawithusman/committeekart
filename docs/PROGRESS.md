@@ -76,8 +76,10 @@ integrity and role/privacy gaps before more growth work is added.
 
 ## Next release priorities
 
-1. Approve Pro Branching or a separate isolated staging project/organization.
-2. Apply all migrations through `0017` and run the full release gate on staging.
+1. Follow `docs/FREE_STAGING_STRATEGY.md`: use the disposable local/CI Supabase
+   gate while both account-wide Free project slots are occupied.
+2. Keep Vercel Preview disconnected from production data; enable hosted preview
+   QA only after a legitimate Free slot or paid staging environment exists.
 3. Create, encrypt, restore-test, and store an off-site production logical backup.
 4. Reconcile hosted migration history through `0012`, then review a dry run that
    lists only `0013` through `0017`.

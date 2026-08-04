@@ -34,7 +34,7 @@ Before deploying, ensure the following are ready:
 | GitHub account | The repo must be on GitHub (https://github.com/datawithusman/committeekart) |
 | Vercel account | Sign up free at https://vercel.com (use GitHub login) |
 | Supabase project | A production Supabase project with the schema migrated |
-| Node.js 20+ | Matches GitHub Actions and the supported local baseline |
+| Node.js 24.x | Matches Vercel, GitHub Actions, `.nvmrc`, and package engines |
 | Build verified | `npm run build` passes locally with no errors |
 
 ### 1.2 Step-by-Step Vercel Deploy Process
@@ -639,8 +639,14 @@ CommitteeKart should maintain three environments:
 | Environment | Purpose | Supabase Project | URL |
 |-------------|---------|------------------|-----|
 | **Development** | Local coding and testing | Local Supabase (Docker) or a dev project | `http://localhost:3000` |
-| **Staging** | Pre-production testing, QA | Separate staging Supabase project | `staging.committeekart.com` or Vercel preview |
+| **Staging (temporary)** | Automated pre-production gate | Disposable local/CI Supabase | Local Playwright only |
+| **Hosted staging (future)** | Hosted integration and manual QA | Separate staging project or branch | Vercel Preview |
 | **Production** | Live app for real users | Production Supabase project | `committeekart.com` |
+
+The account-wide two-project Free quota is currently full. Follow
+`docs/FREE_STAGING_STRATEGY.md` until a legitimate Free slot becomes available
+or a paid environment is approved. Vercel Preview is build/UI evidence only and
+must not use production Supabase credentials.
 
 ### 7.2 Why Separate Supabase Projects?
 
@@ -656,8 +662,10 @@ CommitteeKart should maintain three environments:
 | `NEXT_PUBLIC_SUPABASE_URL` | Local/project URL | Staging project URL | Production project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Dev key | Staging key | Production key |
 
-On Vercel, use the **Environment** selector when adding variables to
-assign different values to Production, Preview, and Development.
+On Vercel, use the **Environment** selector when adding variables to assign
+different values to Production, Preview, and Development. Environment changes
+apply only to new deployments. Do not add the production Supabase URL/key to the
+Preview scope while hosted staging is unavailable.
 
 ### 7.4 Promotion Flow
 
@@ -666,9 +674,13 @@ Development (local)
     |
     | "Feels good, ready for testing"
     v
-Staging (Vercel Preview + Staging Supabase)
+Ephemeral staging (local/CI Supabase + Playwright)
     |
-    | "All tests pass, QA approved"
+    | "Automated gates pass; hosted gates remain open"
+    v
+Hosted staging (future Vercel Preview + staging Supabase)
+    |
+    | "Hosted tests pass, QA approved"
     v
 Production (Vercel Production + Production Supabase)
 ```
@@ -684,7 +696,7 @@ it touches the database schema or RLS policies.
 
 | Asset | Importance | Frequency |
 |-------|------------|-----------|
-| Supabase database (production) | Critical | Daily automatic + manual before migrations |
+| Supabase database (production) | Critical | Scheduled logical export + fresh export before migrations |
 | Environment variables | High | On every change |
 | Code (GitHub repo) | Critical | Every commit (automatic via Git) |
 | Vercel deployment configurations | Medium | On change |
@@ -692,40 +704,21 @@ it touches the database schema or RLS policies.
 
 ### 8.2 Supabase Database Backups
 
-#### Automatic Backups
+#### Managed Backups
 
-Supabase provides automatic backups depending on your plan:
-
-| Plan | Backup Frequency | Retention |
-|------|-----------------|-----------|
-| Free | Daily | 7 days |
-| Pro ($25/month) | Daily + Point-in-time recovery | 30 days |
-| Team/Enterprise | Daily + PITR + Logical backups | 30+ days |
-
-> **Recommendation:** Upgrade to Supabase Pro for production. The
-> Point-in-Time Recovery (PITR) feature lets you restore the database
-> to any second within the last 7 days, which is invaluable if a
-> bad migration corrupts data.
+The Free plan does not include downloadable managed database backups. Pro
+currently includes daily backups with seven-day retention. Point-in-Time
+Recovery is a separate paid add-on; never assume it is enabled. Reconfirm plan
+features and retention in the Supabase dashboard before relying on them.
 
 #### Manual Backups
 
 Before any migration or risky operation, take a manual backup:
 
-**Method 1: Supabase Dashboard**
-1. Go to Supabase > **Database** > **Backups**
-2. Click **"Create backup"**
-
-**Method 2: SQL Dump (via CLI)**
-```bash
-# Using pg_dump (requires connection string from Supabase settings)
-pg_dump "postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres" \
-  --no-owner --no-privileges \
-  -f backup_$(date +%Y%m%d).sql
-```
-
-**Method 3: Export via Supabase Dashboard**
-1. Go to **Table Editor**
-2. For each table, use the export option (CSV)
+Use Supabase CLI logical dumps outside the repository. Create separate role,
+schema, and data files, encrypt them, record checksums, and restore-test them
+against a disposable local database. Never commit a dump or database password.
+Table-by-table CSV is supplementary evidence, not a complete restorable backup.
 
 ### 8.3 Recovery Procedure
 
@@ -734,10 +727,10 @@ pg_dump "postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres
 1. **Stop:** Do not run more migrations
 2. **Assess:** Check what was affected (which tables, which rows)
 3. **Restore from backup:**
-   - If using PITR (Pro plan): Restore to the timestamp just before
-     the migration
-   - If using manual backup: Run the SQL dump file in reverse or
-     restore from the Supabase backup dashboard
+   - If verified PITR is enabled: restore to the timestamp immediately before
+     the migration.
+   - On Free: restore the verified logical dump into a controlled recovery
+     environment, validate it, then follow the approved recovery runbook.
 4. **Test:** Verify the app works with the restored data
 5. **Fix:** Correct the migration file and re-test on staging
 
